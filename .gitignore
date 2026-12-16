@@ -1,0 +1,9 @@
+/vendor/
+/var/
+.phpunit.cache
+.phpunit.result.cache
+spike/.env
+spike/results/raw/
+node_modules/
+public/
+.DS_Store
