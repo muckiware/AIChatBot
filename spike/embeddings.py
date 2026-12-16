@@ -40,7 +40,7 @@ def cosine(a, b):
 
 def main():
     if not KEY or not LLM:
-        raise SystemExit("LLM_BASE_URL und LLM_API_KEY in spike/.env fefehlen")
+        raise SystemExit("LLM_BASE_URL und LLM_API_KEY in spike/.env fehlen")
     lines = ["# Spike-Ergebnis: Embedding-Endpoint (Task 0.4)", "", "Modell: %s" % MODEL, ""]
     vectors, seconds, error = embed(["Wie lange darf ich Ware zurueckgeben?"], 1024)
     lines.append("- Dimension mit `dimensions: 1024`: %s (%.1f s)" % (len(vectors[0]) if vectors else "abgelehnt: " + str(error), seconds))
