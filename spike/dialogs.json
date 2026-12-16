@@ -1,0 +1,7 @@
+[
+ {"q": "Ich suche einen Grill. Ich habe aber keine Lust auf grosse Vorbereitungen, sondern will zuegig anfangen, um fuer meine grosse Familie was Schoenes zu grillen. Was soll ich kaufen?", "expect": ["search_products", "get_facets"]},
+ {"q": "Zeig mir Gasgrills unter 500 Euro", "expect": ["search_products"]},
+ {"q": "Was kostet der Versand nach Oesterreich?", "expect": ["search_content"]},
+ {"q": "Show me a portable grill for the balcony", "expect": ["search_products"]},
+ {"q": "Welche Hersteller gibt es und was ist der Unterschied?", "expect": ["get_facets"]}
+]
