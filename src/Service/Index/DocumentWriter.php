@@ -68,6 +68,26 @@ final readonly class DocumentWriter
         });
     }
 
+    /**
+     * Replaces the chunks of an existing document with new vectors and marks it indexed with
+     * the given model, in one transaction; title, source and content hash stay unchanged.
+     *
+     * @param list<Chunk>       $chunks
+     * @param list<list<float>> $vectors same order as $chunks
+     */
+    public function saveVectors(string $documentId, array $chunks, array $vectors, string $model): void
+    {
+        $this->connection->transactional(function (Connection $connection) use ($documentId, $chunks, $vectors, $model): void {
+            $this->vectorStore->replaceDocument($documentId, $chunks, $vectors);
+            $connection->executeStatement(
+                'UPDATE ai_chat_document SET status = ?, error = NULL, embedding_model = ?, embedding_dims = ?,
+                    indexed_at = NOW(3), updated_at = NOW(3)
+                 WHERE id = ?',
+                [self::STATUS_INDEXED, $model, \count($vectors[0] ?? []), Uuid::fromHexToBytes($documentId)]
+            );
+        });
+    }
+
     /** Marks the document as failed; existing chunks stay but are not searched (status filter). */
     public function markFailed(DocumentScope $scope, DocumentContent $content, string $error): void
     {

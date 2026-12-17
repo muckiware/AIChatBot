@@ -48,7 +48,7 @@ final readonly class DocumentIngestor
         $content = $this->content(pathinfo($path, \PATHINFO_FILENAME), $raw, $extension, $hash);
 
         $config = $this->configProvider->forSalesChannel($salesChannelId);
-        $vectors = $this->embed($content, $config);
+        $vectors = $this->embed($content->texts(), $config);
 
         $scope = new DocumentScope($salesChannelId, $languageId, $hash, DocumentScope::SOURCE_UPLOAD);
         $storagePath = self::STORAGE_DIR . '/' . $hash . '.' . $extension;
@@ -62,6 +62,45 @@ final readonly class DocumentIngestor
         });
 
         return new IngestedDocument($documentId, $content->title, \count($content->chunks), $storagePath);
+    }
+
+    /**
+     * Embeds the stored chunks of an uploaded document again with the current configuration of
+     * the sales channel (e.g. after a model change); the original file is not needed.
+     *
+     * @throws \InvalidArgumentException no upload document with chunks for this id and sales channel
+     * @throws \DomainException          no embedding endpoint configured for the sales channel
+     * @throws \RuntimeException         embedding request failed (message without API key)
+     */
+    public function reembed(string $documentId, string $salesChannelId): void
+    {
+        $chunks = $this->storedChunks($documentId, $salesChannelId);
+        $config = $this->configProvider->forSalesChannel($salesChannelId);
+        $texts = array_map(static fn (Chunk $chunk): string => $chunk->content, $chunks);
+
+        $this->documents->saveVectors($documentId, $chunks, $this->embed($texts, $config), $config->model);
+    }
+
+    /** @return list<Chunk> ordered by position, never empty */
+    private function storedChunks(string $documentId, string $salesChannelId): array
+    {
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT c.position, c.heading, c.content, c.token_estimate FROM ai_chat_chunk c
+             INNER JOIN ai_chat_document d ON d.id = c.document_id
+             WHERE d.id = ? AND d.sales_channel_id = ? AND d.source_type = ?
+             ORDER BY c.position',
+            [Uuid::fromHexToBytes($documentId), Uuid::fromHexToBytes($salesChannelId), DocumentScope::SOURCE_UPLOAD]
+        );
+        if ($rows === []) {
+            throw new \InvalidArgumentException(\sprintf('Kein Upload-Dokument mit Chunks: %s', $documentId));
+        }
+
+        return array_map(static fn (array $row): Chunk => new Chunk(
+            (string) $row['content'],
+            (string) ($row['heading'] ?? ''),
+            (int) $row['position'],
+            (int) $row['token_estimate'],
+        ), $rows);
     }
 
     private static function extension(string $path): string
@@ -111,11 +150,15 @@ final readonly class DocumentIngestor
         return new DocumentContent($title, $chunks, $hash);
     }
 
-    /** @return list<list<float>> */
-    private function embed(DocumentContent $content, EmbeddingConfig $config): array
+    /**
+     * @param list<string> $texts
+     *
+     * @return list<list<float>>
+     */
+    private function embed(array $texts, EmbeddingConfig $config): array
     {
         try {
-            return $this->embeddingClient->embed($content->texts(), $config);
+            return $this->embeddingClient->embed($texts, $config);
         } catch (EmbeddingException $e) {
             $message = $config->apiKey === '' ? $e->getMessage() : str_replace($config->apiKey, '[redacted]', $e->getMessage());
 

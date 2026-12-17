@@ -6,7 +6,14 @@ use AiChat\Message\IndexPageMessage;
 use AiChat\Migration\Migration1767225600AiChatTables;
 use AiChat\ScheduledTask\IndexRefreshTask;
 use AiChat\ScheduledTask\IndexRefreshTaskHandler;
+use AiChat\Service\Embedding\EmbeddingException;
+use AiChat\Service\Index\Chunker;
+use AiChat\Service\Index\DocumentIngestor;
+use AiChat\Service\Index\DocumentWriter;
+use AiChat\Service\Index\MarkdownTextExtractor;
+use AiChat\Service\Retrieval\MySqlVectorStore;
 use AiChat\Service\Settings\EmbeddingConfigProvider;
+use AiChat\Tests\Integration\Index\FakeEmbeddingClient;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -49,6 +56,8 @@ final class IndexRefreshTaskHandlerTest extends TestCase
 
     private FakeMessageBus $bus;
 
+    private FakeEmbeddingClient $embeddingClient;
+
     private IndexRefreshTaskHandler $handler;
 
     private string $salesChannelId;
@@ -71,14 +80,25 @@ final class IndexRefreshTaskHandlerTest extends TestCase
         $this->salesChannelId = $this->createSalesChannel();
 
         $this->bus = new FakeMessageBus();
+        $this->embeddingClient = new FakeEmbeddingClient();
+        $configProvider = new EmbeddingConfigProvider($this->systemConfig);
         $this->handler = new IndexRefreshTaskHandler(
             $this->repository('scheduled_task.repository'),
             new NullLogger(),
             $this->repository('sales_channel.repository'),
             $this->repository('cms_page.repository'),
-            new EmbeddingConfigProvider($this->systemConfig),
+            $configProvider,
             $this->connection,
             $this->bus,
+            new DocumentIngestor(
+                new MarkdownTextExtractor(),
+                new Chunker(),
+                $this->embeddingClient,
+                $configProvider,
+                new DocumentWriter($this->connection, new MySqlVectorStore($this->connection)),
+                $this->connection,
+                sys_get_temp_dir(),
+            ),
         );
     }
 
@@ -219,6 +239,64 @@ final class IndexRefreshTaskHandlerTest extends TestCase
         self::assertSame([], $this->queuedPageIds(), 'Für inaktive Sales Channels wird nichts eingeplant.');
     }
 
+    public function testUploadMitAnderemModellWirdAusVorhandenenChunksNeuEingebettet(): void
+    {
+        $this->configureEndpoint();
+        $documentId = $this->insertDocumentRow([
+            'source_type' => 'upload',
+            'source_key' => hash('sha256', 'versand.md'),
+            'embedding_model' => 'old-model',
+        ]);
+        $this->insertUploadChunk($documentId, 0, 'Versand', 'Wir liefern in zwei Tagen.');
+        $this->insertUploadChunk($documentId, 1, null, 'Rückgabe 30 Tage.');
+        $oldChunkIds = $this->connection->fetchFirstColumn('SELECT id FROM ai_chat_chunk');
+        $current = $this->insertDocumentRow(['source_type' => 'upload', 'source_key' => hash('sha256', 'aktuell.md')]);
+
+        $this->handler->run();
+
+        $document = $this->connection->fetchAssociative(
+            'SELECT status, embedding_model, embedding_dims, indexed_at FROM ai_chat_document WHERE id = ?',
+            [hex2bin($documentId)]
+        );
+        self::assertIsArray($document);
+        self::assertSame('indexed', $document['status'], 'Nach dem Neueinbetten ist das Dokument wieder indexed.');
+        self::assertSame(self::MODEL, $document['embedding_model'], 'Das konfigurierte Modell wird übernommen.');
+        self::assertSame(1024, (int) $document['embedding_dims']);
+        self::assertNotNull($document['indexed_at']);
+        self::assertSame(1, $this->embeddingClient->calls, 'Nur das Dokument mit anderem Modell wird eingebettet.');
+
+        $chunks = $this->connection->fetchAllAssociative(
+            'SELECT id, position, heading, content, vector IS NOT NULL AS has_vector FROM ai_chat_chunk WHERE document_id = ? ORDER BY position',
+            [hex2bin($documentId)]
+        );
+        self::assertSame(
+            [[0, 'Versand', 'Wir liefern in zwei Tagen.', 1], [1, null, 'Rückgabe 30 Tage.', 1]],
+            array_map(static fn (array $c): array => [(int) $c['position'], $c['heading'] === '' ? null : $c['heading'], $c['content'], (int) $c['has_vector']], $chunks),
+            'Text, Überschrift und Reihenfolge der Chunks bleiben, jeder Chunk hat einen Vektor.'
+        );
+        self::assertSame([], array_intersect($oldChunkIds, array_column($chunks, 'id')), 'Die Chunks wurden über replaceDocument ersetzt.');
+        self::assertSame('indexed', $this->documentStatus($current), 'Aktuelle Uploads bleiben unverändert.');
+        self::assertSame([], $this->bus->messages, 'Für Uploads wird keine IndexPageMessage versendet.');
+
+        $run = $this->connection->fetchAssociative('SELECT processed, failed FROM ai_chat_index_run');
+        self::assertSame(['processed' => 1, 'failed' => 0], array_map('intval', (array) $run), 'Neu eingebettete Uploads zählen als processed.');
+    }
+
+    public function testFehlgeschlagenesNeueinbettenLaesstUploadStaleUndZaehltAlsFailed(): void
+    {
+        $this->configureEndpoint();
+        $this->embeddingClient->failWith = EmbeddingException::connectionFailed('Connection refused');
+        $documentId = $this->insertDocumentRow(['source_type' => 'upload', 'embedding_model' => 'old-model']);
+        $this->insertUploadChunk($documentId, 0, 'Versand', 'Text');
+
+        $this->handler->run();
+
+        self::assertSame('stale', $this->documentStatus($documentId), 'Das Dokument bleibt stale und wird beim nächsten Lauf wiederholt.');
+        self::assertSame(1, $this->chunkCount($documentId), 'Die alten Chunks bleiben erhalten.');
+        $run = $this->connection->fetchAssociative('SELECT processed, failed FROM ai_chat_index_run');
+        self::assertSame(['processed' => 0, 'failed' => 1], array_map('intval', (array) $run));
+    }
+
     public function testLaufWirdMitAnzahlEingeplanterDokumenteProtokolliert(): void
     {
         $this->configureEndpoint();
@@ -296,6 +374,15 @@ final class IndexRefreshTaskHandlerTest extends TestCase
             'INSERT INTO ai_chat_chunk (id, document_id, position, heading, content, token_estimate, vector, created_at)
              VALUES (?, ?, 0, NULL, \'Text\', 1, NULL, NOW(3))',
             [Uuid::randomBytes(), hex2bin($documentId)]
+        );
+    }
+
+    private function insertUploadChunk(string $documentId, int $position, ?string $heading, string $content): void
+    {
+        $this->connection->executeStatement(
+            'INSERT INTO ai_chat_chunk (id, document_id, position, heading, content, token_estimate, vector, created_at)
+             VALUES (?, ?, ?, ?, ?, 1, NULL, NOW(3))',
+            [Uuid::randomBytes(), hex2bin($documentId), $position, $heading, $content]
         );
     }
 

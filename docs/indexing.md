@@ -89,10 +89,19 @@ Aktivstatus des Sales Channels, damit keine Nachrichten für gelöschte Seiten e
    - **Modellwechsel:** Dokumente mit Status `indexed` oder `failed`, deren `embedding_model`
      vom konfigurierten Modell abweicht, werden `stale`. Dokumente ohne Modell (`NULL`, nie
      erfolgreich indexiert) bleiben `failed`, werden aber trotzdem eingeplant.
+     Das gilt für `source_type = cms_page` **und** `upload`.
    - **Neu einplanen:** je Seite mit Status `stale` oder `failed` genau eine
      `IndexPageMessage(pageId, salesChannelId)` (mehrere Sprachen = eine Nachricht).
+   - **Uploads neu einbetten:** je Upload-Dokument mit Status `stale` sofort (ohne Queue)
+     `DocumentIngestor::reembed($documentId, $salesChannelId)`: die gespeicherten Chunks aus
+     `ai_chat_chunk` (Text, Überschrift, Position) werden mit der aktuellen Konfiguration neu
+     eingebettet und über `VectorStoreInterface::replaceDocument` ersetzt; das Dokument wird
+     `indexed` mit neuem `embedding_model`/`embedding_dims`. Die Originaldatei wird nicht gebraucht.
+     Schlägt das fehl, bleibt das Dokument `stale` (mit seinen alten Chunks) und der nächste Lauf
+     wiederholt.
 3. **Protokoll:** eine Zeile in `ai_chat_index_run` mit `trigger_type = scheduled`,
-   `processed` = Anzahl versendeter Nachrichten (je Seite und Sales Channel eine), `failed = 0`,
+   `processed` = Anzahl versendeter Nachrichten (je Seite und Sales Channel eine) plus Anzahl neu
+   eingebetteter Uploads, `failed` = Anzahl Uploads, deren Neueinbettung fehlschlug,
    `started_at`, `finished_at` (UTC). Die Zahl der betroffenen Dokumentzeilen kann höher sein,
    weil es je Sprache eine Zeile gibt, aber nur eine Nachricht je Seite und Sales Channel.
 
@@ -175,8 +184,7 @@ Grenzen:
 
 - **PDF** wird nicht unterstützt (MVP: `.md`, `.txt`); eine PDF-Bibliothek wäre eine neue
   Abhängigkeit und ist offen.
-- Die tägliche Auffrischung berücksichtigt nur `source_type = cms_page`: Upload-Dokumente werden bei
-  einem Modellwechsel nicht `stale` und nicht neu eingebettet; `ai-chat:document:add` erneut
-  ausführen.
+- Nach einem Modellwechsel bettet die tägliche Auffrischung Upload-Dokumente aus ihren gespeicherten
+  Chunks neu ein (siehe „Tägliche Auffrischung“).
 - Es gibt noch keinen Befehl zum Entfernen eines Upload-Dokuments.
 - `--language` wird nur auf das Hex-Format geprüft, nicht auf Existenz der Sprache.

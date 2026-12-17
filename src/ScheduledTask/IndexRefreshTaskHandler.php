@@ -3,6 +3,8 @@
 namespace AiChat\ScheduledTask;
 
 use AiChat\Message\IndexPageMessage;
+use AiChat\Service\Index\DocumentIngestor;
+use AiChat\Service\Index\DocumentScope;
 use AiChat\Service\Settings\EmbeddingConfigProvider;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
@@ -19,13 +21,16 @@ use Symfony\Component\Messenger\MessageBusInterface;
 /**
  * Daily index refresh: removes documents of deleted sales channels and documents whose CMS
  * page no longer exists, then per active
- * sales channel with a configured endpoint marks documents of another embedding model as
- * stale and queues every stale or failed page once. Each run is logged in ai_chat_index_run.
+ * sales channel with a configured endpoint marks documents (CMS pages and uploads) of another
+ * embedding model as stale, queues every stale or failed page once and re-embeds stale uploads
+ * from their stored chunks. Each run is logged in ai_chat_index_run.
  * A failing document or sales channel is logged and skipped, the run continues.
  */
 final class IndexRefreshTaskHandler extends ScheduledTaskHandler
 {
-    private const SOURCE_TYPE = 'cms_page';
+    private const SOURCE_TYPE = DocumentScope::SOURCE_CMS_PAGE;
+
+    private const SOURCE_TYPE_UPLOAD = DocumentScope::SOURCE_UPLOAD;
 
     private const STATUS_STALE = 'stale';
 
@@ -37,6 +42,7 @@ final class IndexRefreshTaskHandler extends ScheduledTaskHandler
         private readonly EmbeddingConfigProvider $configProvider,
         private readonly Connection $connection,
         private readonly MessageBusInterface $messageBus,
+        private readonly DocumentIngestor $ingestor,
     ) {
         parent::__construct($scheduledTaskRepository, $logger);
     }
@@ -47,7 +53,8 @@ final class IndexRefreshTaskHandler extends ScheduledTaskHandler
         $this->removeDocumentsOfDeletedSalesChannels();
         $this->removeOrphans();
 
-        $queued = 0;
+        $processed = 0;
+        $failed = 0;
         foreach ($this->activeSalesChannelIds() as $salesChannelId) {
             $model = $this->configuredModel($salesChannelId);
             if ($model === null) {
@@ -55,7 +62,10 @@ final class IndexRefreshTaskHandler extends ScheduledTaskHandler
             }
             try {
                 $this->markOtherModelsStale($salesChannelId, $model);
-                $queued += $this->queueStaleAndFailed($salesChannelId);
+                $processed += $this->queueStaleAndFailed($salesChannelId);
+                [$reembedded, $notReembedded] = $this->reembedStaleUploads($salesChannelId);
+                $processed += $reembedded;
+                $failed += $notReembedded;
             } catch (\Throwable $e) {
                 $this->logger->warning('AiChat: index refresh of a sales channel failed', [
                     'salesChannelId' => $salesChannelId,
@@ -64,7 +74,39 @@ final class IndexRefreshTaskHandler extends ScheduledTaskHandler
             }
         }
 
-        $this->logRun($startedAt, $queued);
+        $this->logRun($startedAt, $processed, $failed);
+    }
+
+    /**
+     * Uploaded documents have no page to queue: their stored chunks are embedded again right
+     * away. A failing document stays stale (retried by the next run) and is counted as failed.
+     *
+     * @return array{int, int} re-embedded and failed documents
+     */
+    private function reembedStaleUploads(string $salesChannelId): array
+    {
+        $documentIds = $this->connection->fetchFirstColumn(
+            'SELECT LOWER(HEX(id)) FROM ai_chat_document WHERE sales_channel_id = ? AND source_type = ? AND status = ?',
+            [Uuid::fromHexToBytes($salesChannelId), self::SOURCE_TYPE_UPLOAD, self::STATUS_STALE]
+        );
+
+        $reembedded = 0;
+        $failed = 0;
+        foreach ($documentIds as $documentId) {
+            try {
+                $this->ingestor->reembed((string) $documentId, $salesChannelId);
+                ++$reembedded;
+            } catch (\Throwable $e) {
+                ++$failed;
+                $this->logger->warning('AiChat: re-embedding an uploaded document failed', [
+                    'documentId' => $documentId,
+                    'salesChannelId' => $salesChannelId,
+                    'error' => $e::class,
+                ]);
+            }
+        }
+
+        return [$reembedded, $failed];
     }
 
     /** @return list<string> */
@@ -92,16 +134,16 @@ final class IndexRefreshTaskHandler extends ScheduledTaskHandler
     {
         $this->connection->executeStatement(
             'UPDATE ai_chat_document SET status = :stale, updated_at = NOW(3)
-             WHERE sales_channel_id = :salesChannelId AND source_type = :sourceType
+             WHERE sales_channel_id = :salesChannelId AND source_type IN (:sourceTypes)
                AND status IN (:statuses) AND embedding_model <> :model',
             [
                 'stale' => self::STATUS_STALE,
                 'salesChannelId' => Uuid::fromHexToBytes($salesChannelId),
-                'sourceType' => self::SOURCE_TYPE,
+                'sourceTypes' => [self::SOURCE_TYPE, self::SOURCE_TYPE_UPLOAD],
                 'statuses' => ['indexed', 'failed'],
                 'model' => $model,
             ],
-            ['statuses' => ArrayParameterType::STRING]
+            ['sourceTypes' => ArrayParameterType::STRING, 'statuses' => ArrayParameterType::STRING]
         );
     }
 
@@ -226,7 +268,7 @@ final class IndexRefreshTaskHandler extends ScheduledTaskHandler
         });
     }
 
-    private function logRun(string $startedAt, int $queued): void
+    private function logRun(string $startedAt, int $processed, int $failed): void
     {
         $finishedAt = self::storageTimestamp();
         $this->connection->insert('ai_chat_index_run', [
@@ -234,8 +276,8 @@ final class IndexRefreshTaskHandler extends ScheduledTaskHandler
             'trigger_type' => 'scheduled',
             'started_at' => $startedAt,
             'finished_at' => $finishedAt,
-            'processed' => $queued,
-            'failed' => 0,
+            'processed' => $processed,
+            'failed' => $failed,
             'created_at' => $finishedAt,
             'updated_at' => $finishedAt,
         ]);
