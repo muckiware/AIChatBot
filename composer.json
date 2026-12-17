@@ -1,0 +1,21 @@
+{
+  "name": "muckiware/ai-chat-plugin",
+  "description": "AI chatbot for Shopware storefronts: product advisory over store data and answers with citations from shop content",
+  "type": "shopware-platform-plugin",
+  "license": "MIT",
+  "keywords": ["shopware6", "shopware6-plugin", "chatbot", "ai", "rag"],
+  "authors": [{"name": "muckiware"}],
+  "extra": {
+    "shopware-plugin-class": "AiChat\\AiChatPlugin",
+    "copyright": "(c) by muckiware",
+    "label": {"de-DE": "Mucki AiChat", "en-GB": "Mucki AiChat"}
+  },
+  "require": {
+    "php": "~8.2.0 || ~8.3.0 || ~8.4.0",
+    "shopware/core": "~6.6.10 || ~6.7.0"
+  },
+  "require-dev": {"phpstan/phpstan": "*"},
+  "autoload": {"psr-4": {"AiChat\\": "src/"}},
+  "autoload-dev": {"psr-4": {"AiChat\\Tests\\": "tests/"}},
+  "config": {"allow-plugins": {"symfony/runtime": true, "php-http/discovery": false}}
+}

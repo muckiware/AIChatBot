@@ -1,0 +1,15 @@
+parameters:
+    level: 8
+    treatPhpDocTypesAsCertain: false
+    inferPrivatePropertyTypeFromConstructor: true
+    reportUnmatchedIgnoredErrors: false
+    tmpDir: var/cache/phpstan
+
+    paths:
+        - src
+
+    bootstrapFiles:
+        - bin/static-analyze-autoloader.php
+
+    ignoreErrors:
+        - identifier: missingType.generics
