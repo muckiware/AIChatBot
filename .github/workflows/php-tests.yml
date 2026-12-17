@@ -1,0 +1,129 @@
+name: PHP tests
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+env:
+  MODULE_NAME: AiChatPlugin
+  MODULE_DIR: custom/plugins/AiChatPlugin
+  COMPOSER_NAME: muckiware/ai-chat-plugin
+  TEST_DATABASE_URL: "mysql://root:root@127.0.0.1:3306/db_test"
+
+jobs:
+  package:
+    name: Composer metadata
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v7
+
+      - name: Install PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: composer:v2
+
+      - name: "Validate composer.json"
+        run: composer validate --strict --no-check-lock --no-check-version
+
+  ci:
+    name: SW ${{ matrix.shopware-versions }}, PHP ${{ matrix.php-versions }}, MySQL ${{ matrix.mysql-versions }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php-versions: [ '8.2', '8.4' ]
+        mysql-versions: [ '8.0', '8.4' ]
+        shopware-versions: [ 'v6.7.17.0', 'v6.6.10.32' ]
+    services:
+      mysql:
+        image: mysql:${{ matrix.mysql-versions }}
+        env:
+          MYSQL_DATABASE: db_test
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+
+    steps:
+      - name: Install PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php-versions }}
+          extensions: mbstring, curl, dom, fileinfo, gd, iconv, intl, json, xml, pdo, phar, zip, sodium, pdo_mysql, pcntl, posix
+          coverage: none
+          tools: composer:v2
+
+      - name: "checkout Shopware"
+        uses: actions/checkout@v7
+        with:
+          repository: shopware/production
+          ref: ${{ matrix.shopware-versions }}
+
+      - name: "Checkout ${{ env.COMPOSER_NAME }}"
+        uses: actions/checkout@v7
+        with:
+          path: ${{ env.MODULE_DIR }}
+
+      - name: "Get composer cache directory"
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: "Cache Composer dependencies"
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-${{ matrix.php-versions }}-${{ matrix.shopware-versions }}-${{ hashFiles('composer.json', 'custom/plugins/*/composer.json') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ matrix.php-versions }}-${{ matrix.shopware-versions }}-
+
+      - name: "Install Shopware dependencies"
+        run: |
+          composer req shopware/administration:${{ matrix.shopware-versions }} shopware/core:${{ matrix.shopware-versions }} shopware/elasticsearch:${{ matrix.shopware-versions }} shopware/storefront:${{ matrix.shopware-versions }} --no-update
+          # shopware/conflicts excludes current twig releases with advisories; CI-only,
+          # kept in sync with tests/Integration/run-shopware.sh.
+          composer config --json policy.advisories.ignore '["twig/twig"]'
+          composer install --no-dev
+
+      - name: "Install plugin"
+        # shopware/production resolves plugins from the custom/plugins/* path repository.
+        run: |
+          composer require "${{ env.COMPOSER_NAME }}:*" --no-interaction --no-scripts --no-progress
+          composer show ${{ env.COMPOSER_NAME }} --path | grep -q "${{ env.MODULE_DIR }}"
+
+      - name: "Install code tools"
+        run: |
+          composer require --dev phpunit/phpunit:^11.5 phpstan/phpstan symfony/browser-kit \
+            --no-interaction --no-scripts --no-progress
+
+      - name: "Install Shopware"
+        run: |
+          {
+            echo APP_ENV=dev
+            echo APP_URL=http://localhost
+            echo DATABASE_URL=${{ env.TEST_DATABASE_URL }}
+            echo APP_SECRET=secretf0rt3st
+          } >> .env
+          bin/console system:install --basic-setup
+
+      - name: "Install and activate plugin"
+        run: |
+          bin/console plugin:refresh
+          bin/console plugin:install --activate ${{ env.MODULE_NAME }}
+
+      - name: "PHPStan"
+        run: ./vendor/bin/phpstan analyse -n --no-progress --memory-limit=2G -c "${{ env.MODULE_DIR }}/phpstan.neon"
+
+      - name: "Run PHPUnit Tests"
+        run: ./vendor/bin/phpunit --configuration="${{ env.MODULE_DIR }}/phpunit.xml.dist" --no-progress
