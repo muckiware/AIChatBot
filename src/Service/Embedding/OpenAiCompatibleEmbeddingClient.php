@@ -59,6 +59,7 @@ final readonly class OpenAiCompatibleEmbeddingClient implements EmbeddingClientI
         $options = [
             'headers' => ['Content-Type' => 'application/json', 'Accept' => 'application/json'],
             'body' => json_encode($this->payload($batch, $config), \JSON_THROW_ON_ERROR),
+            'timeout' => $config->timeout,
         ];
         if ($config->apiKey !== '') {
             $options['auth_bearer'] = $config->apiKey;

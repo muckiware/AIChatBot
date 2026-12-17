@@ -154,7 +154,33 @@ final class OpenAiCompatibleEmbeddingClientTest extends TestCase
         $this->config(batchSize: 0);
     }
 
-    private function config(string $apiKey = '', int $dimensions = 0, int $batchSize = 16): EmbeddingConfig
+    public function testTimeoutStehtInDenRequestOptionsJedesBatches(): void
+    {
+        $client = $this->recordingClient($this->okResponse(1), $this->okResponse(1));
+
+        (new OpenAiCompatibleEmbeddingClient($client))->embed(['a', 'b'], $this->config(batchSize: 1, timeout: 45));
+
+        self::assertCount(2, $this->requests);
+        foreach ($this->requests as $request) {
+            self::assertEquals(45, $request['options']['timeout'], 'Jeder Request trägt den konfigurierten Timeout');
+        }
+    }
+
+    public function testTimeoutStandardIstDreissigSekunden(): void
+    {
+        $config = new EmbeddingConfig(baseUrl: 'https://api.example.test/v1', apiKey: '', model: 'm', dimensions: 0);
+
+        self::assertSame(30, $config->timeout);
+        self::assertSame(16, $config->batchSize);
+    }
+
+    public function testTimeoutUnterEinsWirdAbgelehnt(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->config(timeout: 0);
+    }
+
+    private function config(string $apiKey = '', int $dimensions = 0, int $batchSize = 16, int $timeout = 30): EmbeddingConfig
     {
         return new EmbeddingConfig(
             baseUrl: 'https://api.example.test/v1',
@@ -162,6 +188,7 @@ final class OpenAiCompatibleEmbeddingClientTest extends TestCase
             model: 'test-embed',
             dimensions: $dimensions,
             batchSize: $batchSize,
+            timeout: $timeout,
         );
     }
 
