@@ -8,5 +8,19 @@
 
         <!-- Migrations are not services; everything else under src/ is registered by default. -->
         <prototype namespace="AiChat\" resource="../../" exclude="../../Resources/** ../../Migration/**"/>
+
+        <!--
+            Entity repositories are injected explicitly by service id (works in 6.6 and 6.7);
+            the remaining arguments are autowired by name.
+        -->
+        <service id="AiChat\Service\Index\PageIndexer">
+            <argument key="$salesChannelRepository" type="service" id="sales_channel.repository"/>
+            <argument key="$cmsPageRepository" type="service" id="cms_page.repository"/>
+        </service>
+
+        <service id="AiChat\Subscriber\CmsWrittenSubscriber">
+            <argument key="$cmsPageRepository" type="service" id="cms_page.repository"/>
+            <argument key="$salesChannelRepository" type="service" id="sales_channel.repository"/>
+        </service>
     </services>
 </container>
