@@ -64,5 +64,41 @@ Argumente werden autowired. Das funktioniert unverändert in 6.6 und 6.7.
 - Gelöschte Sections/Blocks/Slots lassen sich nach dem Löschen keiner Seite mehr zuordnen;
   die Seite wird erst bei der nächsten Änderung oder der täglichen Auffrischung neu indexiert.
 - Existiert der Sales Channel nicht mehr oder ist er inaktiv, passiert nichts; bestehende
-  Dokumente bleiben liegen (Aufräumen in Task 2.7).- Fehlertexte des Endpoints werden gekürzt übernommen; ob der Endpoint Eingabetext in seiner
+  Dokumente bleiben liegen (siehe Grenzen der täglichen Auffrischung).
+- Fehlertexte des Endpoints werden gekürzt übernommen; ob der Endpoint Eingabetext in seiner
   Fehlermeldung zurückgibt, lässt sich nicht vollständig ausschließen.
+
+## Tägliche Auffrischung (Task 2.7)
+
+Scheduled Task `aichat.index.refresh` (`IndexRefreshTask`, Intervall 86400 s), Handler
+`IndexRefreshTaskHandler::run()`:
+
+1. **Orphans** (einmal je Lauf, über alle Sales Channels): alle `source_key` mit
+   `source_type = cms_page` werden mit einer DAL-Abfrage auf `cms_page.repository` geprüft.
+   Dokumente ohne existierende Seite (auch ungültige Ids) werden samt Chunks gelöscht.
+   Das passiert vor dem Einplanen, damit keine Nachrichten für gelöschte Seiten entstehen.
+2. Je aktivem Sales Channel (`active = true`):
+   - Kein Endpoint konfiguriert (`EmbeddingConfigProvider` wirft `DomainException`) → Kanal
+     überspringen (Info-Log), nichts wird geändert oder eingeplant.
+   - **Modellwechsel:** Dokumente mit Status `indexed` oder `failed`, deren `embedding_model`
+     vom konfigurierten Modell abweicht, werden `stale`. Dokumente ohne Modell (`NULL`, nie
+     erfolgreich indexiert) bleiben `failed`, werden aber trotzdem eingeplant.
+   - **Neu einplanen:** je Seite mit Status `stale` oder `failed` genau eine
+     `IndexPageMessage(pageId, salesChannelId)` (mehrere Sprachen = eine Nachricht).
+3. **Protokoll:** eine Zeile in `ai_chat_index_run` mit `trigger_type = scheduled`,
+   `processed` = Anzahl versendeter Nachrichten, `failed = 0`, `started_at`, `finished_at` (UTC).
+
+Fehler beim Einplanen einer Seite, beim Löschen eines Orphans oder in einem Sales Channel werden
+als Warnung geloggt (nur Ids und Exception-Klasse) und brechen den Lauf nicht ab.
+
+Registrierung in `services.xml`: Task mit Tag `shopware.scheduled.task`, Handler mit Tag
+`messenger.message_handler` (`handles` = Task-Klasse) und explizit übergebenen Repositories
+(`scheduled_task.repository`, `sales_channel.repository`, `cms_page.repository`). Gilt
+unverändert für 6.6 und 6.7.
+
+Grenzen:
+
+- Dokumente inaktiver oder gelöschter Sales Channels werden nur entfernt, wenn ihre Seite fehlt;
+  sonst bleiben sie liegen.
+- Neu angelegte Seiten, die noch kein Dokument haben, plant die Auffrischung nicht ein; das
+  übernimmt `CmsWrittenSubscriber`.

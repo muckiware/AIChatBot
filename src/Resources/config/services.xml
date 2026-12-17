@@ -22,5 +22,17 @@
             <argument key="$cmsPageRepository" type="service" id="cms_page.repository"/>
             <argument key="$salesChannelRepository" type="service" id="sales_channel.repository"/>
         </service>
+
+        <!-- Daily index refresh (Task 2.7) -->
+        <service id="AiChat\ScheduledTask\IndexRefreshTask">
+            <tag name="shopware.scheduled.task"/>
+        </service>
+
+        <service id="AiChat\ScheduledTask\IndexRefreshTaskHandler">
+            <argument key="$scheduledTaskRepository" type="service" id="scheduled_task.repository"/>
+            <argument key="$salesChannelRepository" type="service" id="sales_channel.repository"/>
+            <argument key="$cmsPageRepository" type="service" id="cms_page.repository"/>
+            <tag name="messenger.message_handler" handles="AiChat\ScheduledTask\IndexRefreshTask"/>
+        </service>
     </services>
 </container>

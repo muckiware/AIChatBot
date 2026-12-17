@@ -1,0 +1,211 @@
+<?php declare(strict_types=1);
+
+namespace AiChat\ScheduledTask;
+
+use AiChat\Message\IndexPageMessage;
+use AiChat\Service\Settings\EmbeddingConfigProvider;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Connection;
+use Psr\Log\LoggerInterface;
+use Shopware\Core\Defaults;
+use Shopware\Core\Framework\Context;
+use Shopware\Core\Framework\DataAbstractionLayer\EntityRepository;
+use Shopware\Core\Framework\DataAbstractionLayer\Search\Criteria;
+use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\EqualsFilter;
+use Shopware\Core\Framework\MessageQueue\ScheduledTask\ScheduledTaskHandler;
+use Shopware\Core\Framework\Uuid\Uuid;
+use Symfony\Component\Messenger\MessageBusInterface;
+
+/**
+ * Daily index refresh: removes documents whose CMS page no longer exists, then per active
+ * sales channel with a configured endpoint marks documents of another embedding model as
+ * stale and queues every stale or failed page once. Each run is logged in ai_chat_index_run.
+ * A failing document or sales channel is logged and skipped, the run continues.
+ */
+final class IndexRefreshTaskHandler extends ScheduledTaskHandler
+{
+    private const SOURCE_TYPE = 'cms_page';
+
+    private const STATUS_STALE = 'stale';
+
+    public function __construct(
+        EntityRepository $scheduledTaskRepository,
+        private readonly LoggerInterface $logger,
+        private readonly EntityRepository $salesChannelRepository,
+        private readonly EntityRepository $cmsPageRepository,
+        private readonly EmbeddingConfigProvider $configProvider,
+        private readonly Connection $connection,
+        private readonly MessageBusInterface $messageBus,
+    ) {
+        parent::__construct($scheduledTaskRepository, $logger);
+    }
+
+    public function run(): void
+    {
+        $startedAt = self::storageTimestamp();
+        $this->removeOrphans();
+
+        $queued = 0;
+        foreach ($this->activeSalesChannelIds() as $salesChannelId) {
+            $model = $this->configuredModel($salesChannelId);
+            if ($model === null) {
+                continue;
+            }
+            try {
+                $this->markOtherModelsStale($salesChannelId, $model);
+                $queued += $this->queueStaleAndFailed($salesChannelId);
+            } catch (\Throwable $e) {
+                $this->logger->warning('AiChat: index refresh of a sales channel failed', [
+                    'salesChannelId' => $salesChannelId,
+                    'error' => $e::class,
+                ]);
+            }
+        }
+
+        $this->logRun($startedAt, $queued);
+    }
+
+    /** @return list<string> */
+    private function activeSalesChannelIds(): array
+    {
+        $criteria = (new Criteria())->addFilter(new EqualsFilter('active', true));
+        $ids = $this->salesChannelRepository->searchIds($criteria, Context::createDefaultContext())->getIds();
+
+        return array_values(array_filter($ids, '\is_string'));
+    }
+
+    /** Null (sales channel is skipped) when no embedding endpoint is configured. */
+    private function configuredModel(string $salesChannelId): ?string
+    {
+        try {
+            return $this->configProvider->forSalesChannel($salesChannelId)->model;
+        } catch (\DomainException) {
+            $this->logger->info('AiChat: index refresh skipped, no embedding endpoint', ['salesChannelId' => $salesChannelId]);
+
+            return null;
+        }
+    }
+
+    private function markOtherModelsStale(string $salesChannelId, string $model): void
+    {
+        $this->connection->executeStatement(
+            'UPDATE ai_chat_document SET status = :stale, updated_at = NOW(3)
+             WHERE sales_channel_id = :salesChannelId AND source_type = :sourceType
+               AND status IN (:statuses) AND embedding_model <> :model',
+            [
+                'stale' => self::STATUS_STALE,
+                'salesChannelId' => Uuid::fromHexToBytes($salesChannelId),
+                'sourceType' => self::SOURCE_TYPE,
+                'statuses' => ['indexed', 'failed'],
+                'model' => $model,
+            ],
+            ['statuses' => ArrayParameterType::STRING]
+        );
+    }
+
+    /** @return int number of queued pages (one message per page and sales channel) */
+    private function queueStaleAndFailed(string $salesChannelId): int
+    {
+        $pageIds = $this->connection->fetchFirstColumn(
+            'SELECT DISTINCT source_key FROM ai_chat_document
+             WHERE sales_channel_id = :salesChannelId AND source_type = :sourceType AND status IN (:statuses)',
+            [
+                'salesChannelId' => Uuid::fromHexToBytes($salesChannelId),
+                'sourceType' => self::SOURCE_TYPE,
+                'statuses' => [self::STATUS_STALE, 'failed'],
+            ],
+            ['statuses' => ArrayParameterType::STRING]
+        );
+
+        $queued = 0;
+        foreach ($pageIds as $pageId) {
+            try {
+                $this->messageBus->dispatch(new IndexPageMessage((string) $pageId, $salesChannelId));
+                ++$queued;
+            } catch (\Throwable $e) {
+                $this->logger->warning('AiChat: queueing a page for re-indexing failed', [
+                    'pageId' => $pageId,
+                    'salesChannelId' => $salesChannelId,
+                    'error' => $e::class,
+                ]);
+            }
+        }
+
+        return $queued;
+    }
+
+    /** Deletes documents (with chunks) whose source_key is not an existing CMS page, in all sales channels. */
+    private function removeOrphans(): void
+    {
+        $sourceKeys = array_map('strval', $this->connection->fetchFirstColumn(
+            'SELECT DISTINCT source_key FROM ai_chat_document WHERE source_type = ?',
+            [self::SOURCE_TYPE]
+        ));
+        if ($sourceKeys === []) {
+            return;
+        }
+
+        foreach (array_diff($sourceKeys, $this->existingPageIds($sourceKeys)) as $orphanKey) {
+            try {
+                $this->deleteDocuments($orphanKey);
+            } catch (\Throwable $e) {
+                $this->logger->warning('AiChat: removing an orphaned document failed', [
+                    'pageId' => $orphanKey,
+                    'error' => $e::class,
+                ]);
+            }
+        }
+    }
+
+    /**
+     * @param list<string> $sourceKeys
+     *
+     * @return list<string> the keys that are ids of existing CMS pages (one DAL query)
+     */
+    private function existingPageIds(array $sourceKeys): array
+    {
+        $candidates = array_values(array_filter($sourceKeys, static fn (string $key): bool => Uuid::isValid($key)));
+        if ($candidates === []) {
+            return [];
+        }
+        $ids = $this->cmsPageRepository->searchIds(new Criteria($candidates), Context::createDefaultContext())->getIds();
+
+        return array_values(array_filter($ids, '\is_string'));
+    }
+
+    private function deleteDocuments(string $sourceKey): void
+    {
+        $this->connection->transactional(function (Connection $connection) use ($sourceKey): void {
+            $connection->executeStatement(
+                'DELETE c FROM ai_chat_chunk c INNER JOIN ai_chat_document d ON d.id = c.document_id
+                 WHERE d.source_type = ? AND d.source_key = ?',
+                [self::SOURCE_TYPE, $sourceKey]
+            );
+            $connection->executeStatement(
+                'DELETE FROM ai_chat_document WHERE source_type = ? AND source_key = ?',
+                [self::SOURCE_TYPE, $sourceKey]
+            );
+        });
+    }
+
+    private function logRun(string $startedAt, int $queued): void
+    {
+        $finishedAt = self::storageTimestamp();
+        $this->connection->insert('ai_chat_index_run', [
+            'id' => Uuid::randomBytes(),
+            'trigger_type' => 'scheduled',
+            'started_at' => $startedAt,
+            'finished_at' => $finishedAt,
+            'processed' => $queued,
+            'failed' => 0,
+            'created_at' => $finishedAt,
+            'updated_at' => $finishedAt,
+        ]);
+    }
+
+    /** Not now(): ScheduledTaskHandler uses ClockAwareTrait::now() in 6.7. */
+    private static function storageTimestamp(): string
+    {
+        return (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format(Defaults::STORAGE_DATE_TIME_FORMAT);
+    }
+}
