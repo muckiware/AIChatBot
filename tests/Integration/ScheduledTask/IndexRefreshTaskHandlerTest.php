@@ -177,6 +177,48 @@ final class IndexRefreshTaskHandlerTest extends TestCase
         self::assertSame([], $this->queuedPageIds(), 'Ein Orphan wird nicht neu eingeplant.');
     }
 
+    public function testDokumenteEinesGeloeschtenSalesChannelsWerdenMitChunksEntfernt(): void
+    {
+        $deletedChannel = hex2bin(Uuid::randomHex());
+        $pageDocumentId = $this->insertDocumentRow([
+            'sales_channel_id' => $deletedChannel,
+            'source_key' => $this->createPage(),
+        ]);
+        $this->insertChunk($pageDocumentId);
+        $otherTypeId = $this->insertDocumentRow([
+            'sales_channel_id' => $deletedChannel,
+            'source_type' => 'document_file',
+            'source_key' => 'versand.pdf',
+        ]);
+        $this->insertChunk($otherTypeId);
+        $keptId = $this->insertDocument($this->createPage(), 'indexed', self::MODEL);
+
+        $this->handler->run();
+
+        foreach ([$pageDocumentId, $otherTypeId] as $documentId) {
+            self::assertNull($this->documentStatus($documentId), 'Dokumente gelöschter Sales Channels werden entfernt, unabhängig vom source_type.');
+            self::assertSame(0, $this->chunkCount($documentId), 'Auch ihre Chunks werden entfernt.');
+        }
+        self::assertSame('indexed', $this->documentStatus($keptId), 'Dokumente existierender Sales Channels bleiben.');
+    }
+
+    public function testInaktiverSalesChannelBehaeltDokumenteOhneNeuIndexierung(): void
+    {
+        $this->configureEndpoint();
+        $this->repository('sales_channel.repository')->update(
+            [['id' => $this->salesChannelId, 'active' => false]],
+            Context::createDefaultContext()
+        );
+        $documentId = $this->insertDocument($this->createPage(), 'failed', 'old-model');
+        $this->insertChunk($documentId);
+
+        $this->handler->run();
+
+        self::assertSame('failed', $this->documentStatus($documentId), 'Dokumente inaktiver Sales Channels bleiben unverändert.');
+        self::assertSame(1, $this->chunkCount($documentId));
+        self::assertSame([], $this->queuedPageIds(), 'Für inaktive Sales Channels wird nichts eingeplant.');
+    }
+
     public function testLaufWirdMitAnzahlEingeplanterDokumenteProtokolliert(): void
     {
         $this->configureEndpoint();
@@ -219,13 +261,31 @@ final class IndexRefreshTaskHandlerTest extends TestCase
 
     private function insertDocument(string $pageId, string $status, ?string $model, string $languageId = Defaults::LANGUAGE_SYSTEM): string
     {
+        return $this->insertDocumentRow([
+            'source_key' => $pageId,
+            'status' => $status,
+            'embedding_model' => $model,
+            'language_id' => hex2bin($languageId),
+        ]);
+    }
+
+    /** @param array<string, mixed> $overrides column => value (ids as bytes) */
+    private function insertDocumentRow(array $overrides): string
+    {
         $id = Uuid::randomHex();
-        $this->connection->executeStatement(
-            'INSERT INTO ai_chat_document (id, sales_channel_id, language_id, source_type, source_key, title,
-                content_hash, embedding_model, embedding_dims, status, created_at, updated_at)
-             VALUES (?, ?, ?, \'cms_page\', ?, \'Testseite\', ?, ?, NULL, ?, NOW(3), NOW(3))',
-            [hex2bin($id), hex2bin($this->salesChannelId), hex2bin($languageId), $pageId, hash('sha256', $id), $model, $status]
-        );
+        $this->connection->insert('ai_chat_document', array_merge([
+            'id' => hex2bin($id),
+            'sales_channel_id' => hex2bin($this->salesChannelId),
+            'language_id' => hex2bin(Defaults::LANGUAGE_SYSTEM),
+            'source_type' => 'cms_page',
+            'source_key' => Uuid::randomHex(),
+            'title' => 'Testseite',
+            'content_hash' => hash('sha256', $id),
+            'embedding_model' => self::MODEL,
+            'status' => 'indexed',
+            'created_at' => '2026-01-01 00:00:00.000',
+            'updated_at' => '2026-01-01 00:00:00.000',
+        ], $overrides));
 
         return $id;
     }

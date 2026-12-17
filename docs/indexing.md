@@ -63,8 +63,8 @@ Argumente werden autowired. Das funktioniert unverändert in 6.6 und 6.7.
   über die Ausweichsprache aus (Design-Entscheidung D7).
 - Gelöschte Sections/Blocks/Slots lassen sich nach dem Löschen keiner Seite mehr zuordnen;
   die Seite wird erst bei der nächsten Änderung oder der täglichen Auffrischung neu indexiert.
-- Existiert der Sales Channel nicht mehr oder ist er inaktiv, passiert nichts; bestehende
-  Dokumente bleiben liegen (siehe Grenzen der täglichen Auffrischung).
+- Existiert der Sales Channel nicht mehr oder ist er inaktiv, indexiert der `PageIndexer` nichts.
+  Dokumente gelöschter Sales Channels entfernt die tägliche Auffrischung; die inaktiver bleiben.
 - Fehlertexte des Endpoints werden gekürzt übernommen; ob der Endpoint Eingabetext in seiner
   Fehlermeldung zurückgibt, lässt sich nicht vollständig ausschließen.
 
@@ -73,10 +73,16 @@ Argumente werden autowired. Das funktioniert unverändert in 6.6 und 6.7.
 Scheduled Task `aichat.index.refresh` (`IndexRefreshTask`, Intervall 86400 s), Handler
 `IndexRefreshTaskHandler::run()`:
 
-1. **Orphans** (einmal je Lauf, über alle Sales Channels): alle `source_key` mit
-   `source_type = cms_page` werden mit einer DAL-Abfrage auf `cms_page.repository` geprüft.
-   Dokumente ohne existierende Seite (auch ungültige Ids) werden samt Chunks gelöscht.
-   Das passiert vor dem Einplanen, damit keine Nachrichten für gelöschte Seiten entstehen.
+Orphans werden einmal je Lauf und vor dem Einplanen entfernt, unabhängig von Endpoint und
+Aktivstatus des Sales Channels, damit keine Nachrichten für gelöschte Seiten entstehen:
+
+1. **Gelöschte Sales Channels:** alle `sales_channel_id` aus `ai_chat_document` werden mit einer
+   DAL-Abfrage auf `sales_channel.repository` geprüft (ohne Filter auf `active`). Existiert der
+   Sales Channel nicht mehr, werden alle seine Dokumente (jeder `source_type`) samt Chunks gelöscht.
+   **Inaktive** Sales Channels behalten ihre Dokumente; für sie wird nur nichts neu indexiert.
+   **Gelöschte Seiten:** alle `source_key` mit `source_type = cms_page` werden mit einer
+   DAL-Abfrage auf `cms_page.repository` geprüft. Dokumente ohne existierende Seite (auch
+   ungültige Ids) werden samt Chunks gelöscht. Eine gelöschte Seite ist immer ein Orphan.
 2. Je aktivem Sales Channel (`active = true`):
    - Kein Endpoint konfiguriert (`EmbeddingConfigProvider` wirft `DomainException`) → Kanal
      überspringen (Info-Log), nichts wird geändert oder eingeplant.
@@ -86,7 +92,9 @@ Scheduled Task `aichat.index.refresh` (`IndexRefreshTask`, Intervall 86400 s), H
    - **Neu einplanen:** je Seite mit Status `stale` oder `failed` genau eine
      `IndexPageMessage(pageId, salesChannelId)` (mehrere Sprachen = eine Nachricht).
 3. **Protokoll:** eine Zeile in `ai_chat_index_run` mit `trigger_type = scheduled`,
-   `processed` = Anzahl versendeter Nachrichten, `failed = 0`, `started_at`, `finished_at` (UTC).
+   `processed` = Anzahl versendeter Nachrichten (je Seite und Sales Channel eine), `failed = 0`,
+   `started_at`, `finished_at` (UTC). Die Zahl der betroffenen Dokumentzeilen kann höher sein,
+   weil es je Sprache eine Zeile gibt, aber nur eine Nachricht je Seite und Sales Channel.
 
 Fehler beim Einplanen einer Seite, beim Löschen eines Orphans oder in einem Sales Channel werden
 als Warnung geloggt (nur Ids und Exception-Klasse) und brechen den Lauf nicht ab.
@@ -98,7 +106,7 @@ unverändert für 6.6 und 6.7.
 
 Grenzen:
 
-- Dokumente inaktiver oder gelöschter Sales Channels werden nur entfernt, wenn ihre Seite fehlt;
-  sonst bleiben sie liegen.
+- Einträge in `ai_chat_document_file` gelöschter Sales Channels werden nicht entfernt (nur
+  `ai_chat_document` und `ai_chat_chunk`).
 - Neu angelegte Seiten, die noch kein Dokument haben, plant die Auffrischung nicht ein; das
   übernimmt `CmsWrittenSubscriber`.

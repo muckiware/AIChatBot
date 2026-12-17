@@ -17,7 +17,8 @@ use Shopware\Core\Framework\Uuid\Uuid;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * Daily index refresh: removes documents whose CMS page no longer exists, then per active
+ * Daily index refresh: removes documents of deleted sales channels and documents whose CMS
+ * page no longer exists, then per active
  * sales channel with a configured endpoint marks documents of another embedding model as
  * stale and queues every stale or failed page once. Each run is logged in ai_chat_index_run.
  * A failing document or sales channel is logged and skipped, the run continues.
@@ -43,6 +44,7 @@ final class IndexRefreshTaskHandler extends ScheduledTaskHandler
     public function run(): void
     {
         $startedAt = self::storageTimestamp();
+        $this->removeDocumentsOfDeletedSalesChannels();
         $this->removeOrphans();
 
         $queued = 0;
@@ -132,6 +134,42 @@ final class IndexRefreshTaskHandler extends ScheduledTaskHandler
         }
 
         return $queued;
+    }
+
+    /** Deletes all documents (every source_type, with chunks) of sales channels that no longer exist; inactive ones stay. */
+    private function removeDocumentsOfDeletedSalesChannels(): void
+    {
+        $salesChannelIds = array_map('strval', $this->connection->fetchFirstColumn(
+            'SELECT DISTINCT LOWER(HEX(sales_channel_id)) FROM ai_chat_document'
+        ));
+        if ($salesChannelIds === []) {
+            return;
+        }
+        $existing = $this->salesChannelRepository->searchIds(new Criteria($salesChannelIds), Context::createDefaultContext())->getIds();
+
+        foreach (array_diff($salesChannelIds, $existing) as $salesChannelId) {
+            try {
+                $this->deleteSalesChannelDocuments($salesChannelId);
+            } catch (\Throwable $e) {
+                $this->logger->warning('AiChat: removing documents of a deleted sales channel failed', [
+                    'salesChannelId' => $salesChannelId,
+                    'error' => $e::class,
+                ]);
+            }
+        }
+    }
+
+    private function deleteSalesChannelDocuments(string $salesChannelId): void
+    {
+        $salesChannel = Uuid::fromHexToBytes($salesChannelId);
+        $this->connection->transactional(function (Connection $connection) use ($salesChannel): void {
+            $connection->executeStatement(
+                'DELETE c FROM ai_chat_chunk c INNER JOIN ai_chat_document d ON d.id = c.document_id
+                 WHERE d.sales_channel_id = ?',
+                [$salesChannel]
+            );
+            $connection->executeStatement('DELETE FROM ai_chat_document WHERE sales_channel_id = ?', [$salesChannel]);
+        });
     }
 
     /** Deletes documents (with chunks) whose source_key is not an existing CMS page, in all sales channels. */
