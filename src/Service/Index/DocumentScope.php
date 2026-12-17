@@ -6,6 +6,7 @@ namespace AiChat\Service\Index;
 final readonly class DocumentScope
 {
     public const SOURCE_CMS_PAGE = 'cms_page';
+    public const SOURCE_UPLOAD = 'upload';
 
     public function __construct(
         public string $salesChannelId,

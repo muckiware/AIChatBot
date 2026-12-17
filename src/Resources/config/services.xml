@@ -34,5 +34,18 @@
             <argument key="$cmsPageRepository" type="service" id="cms_page.repository"/>
             <tag name="messenger.message_handler" handles="AiChat\ScheduledTask\IndexRefreshTask"/>
         </service>
+
+        <!-- Console commands and document upload (Task 2.8); commands are tagged by autoconfigure (#[AsCommand]) -->
+        <service id="AiChat\Command\IndexRebuildCommand">
+            <argument key="$cmsPageRepository" type="service" id="cms_page.repository"/>
+        </service>
+
+        <service id="AiChat\Command\IndexPageCommand">
+            <argument key="$cmsPageRepository" type="service" id="cms_page.repository"/>
+        </service>
+
+        <service id="AiChat\Service\Index\DocumentIngestor">
+            <argument key="$projectDir">%kernel.project_dir%</argument>
+        </service>
     </services>
 </container>

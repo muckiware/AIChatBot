@@ -109,4 +109,74 @@ Grenzen:
 - Einträge in `ai_chat_document_file` gelöschter Sales Channels werden nicht entfernt (nur
   `ai_chat_document` und `ai_chat_chunk`).
 - Neu angelegte Seiten, die noch kein Dokument haben, plant die Auffrischung nicht ein; das
-  übernimmt `CmsWrittenSubscriber`.
+  übernimmt `CmsWrittenSubscriber` (oder `ai-chat:index:rebuild`, siehe unten).
+
+## Befehle und Dokumente (Task 2.8)
+
+Alle Befehle verlangen `--sales-channel=<id>` (hex). Fehlt die Option, ist die Id kein
+gültiges Hex-Format oder existiert der Sales Channel nicht, endet der Befehl mit Exit-Code 1.
+
+| Befehl | Wirkung |
+|---|---|
+| `bin/console ai-chat:index:rebuild --sales-channel=<id>` | plant **alle** CMS-Seiten (`cms_page.repository`, kein Filter auf den Layout-Typ) je als `IndexPageMessage` ein; Ausgabe: Anzahl eingeplanter Seiten |
+| `bin/console ai-chat:index:page <pageId> --sales-channel=<id>` | plant genau eine Seite ein; existiert sie nicht (oder ist die Id ungültig) → Fehlermeldung, Exit-Code 1 |
+| `bin/console ai-chat:document:add <path> --sales-channel=<id> [--language=<id>]` | indexiert eine hochgeladene Datei sofort (synchron, ohne Message Queue); Sprache Standard `Defaults::LANGUAGE_SYSTEM` |
+
+Die beiden `index`-Befehle planen nur ein; indexiert wird beim Abarbeiten der Queue
+(`messenger:consume`) durch den `PageIndexer`.
+
+### Ablauf `ai-chat:document:add` (`DocumentIngestor`)
+
+1. Datei prüfen: muss existieren und lesbar sein, Endung `.md` oder `.txt` (Groß-/Kleinschreibung
+   egal), Inhalt UTF-8 (BOM wird ignoriert).
+2. Abschnitte (`MarkdownTextExtractor`):
+   - `.md`: jede Zeile mit `#`-Praefix (`#` bis `######`, gefolgt von Leerzeichen) beginnt einen
+     Abschnitt mit dieser Überschrift; Text vor der ersten Überschrift ist ein Abschnitt ohne
+     Überschrift. Zeilen in Code-Blöcken (```` ``` ````/`~~~`) sind nie Überschriften.
+     Bereinigt werden HTML-Tags (`strip_tags`), Fett/Kursiv/Durchgestrichen, Inline-Code, Links und
+     Bilder (nur der Text bleibt), Listenzeichen, Zitatzeichen und Trennlinien. Unterstriche in
+     Wörtern (`snake_case`) bleiben. Kein vollständiger Markdown-Parser (keine Tabellen, keine
+     Setext-Überschriften mit `===`).
+   - `.txt`: ein Abschnitt ohne Überschrift; `#` bleibt Text.
+3. `Chunker` wie bei CMS-Seiten, Positionen fortlaufend über alle Abschnitte.
+4. Embeddings über `EmbeddingClientInterface` mit der Konfiguration des Sales Channels — **vor**
+   jedem Schreibzugriff.
+5. In **einer Transaktion**: Dokument upserten und Chunks ersetzen (`DocumentWriter::saveIndexed`
+   → `VectorStoreInterface::replaceDocument`), Zeile in `ai_chat_document_file` ersetzen, zuletzt
+   die Datei kopieren. Schlägt das Kopieren fehl, werden die Zeilen zurückgerollt.
+
+| Feld `ai_chat_document` | Wert |
+|---|---|
+| `source_type` | `upload` |
+| `source_key` | sha256 der Datei (Rohbytes) |
+| `content_hash` | ebenfalls sha256 der Datei |
+| `title` | Dateiname ohne Endung |
+| `url` | `NULL` |
+| `status` | `indexed` |
+
+| Feld `ai_chat_document_file` | Wert |
+|---|---|
+| `file_name` | Dateiname mit Endung (max. 255 Zeichen) |
+| `storage_path` | `files/aichat/<sha256>.<ext>`, relativ zum Shopware-Projektroot (`%kernel.project_dir%`); Zielordner wird angelegt |
+| `mime` | `text/markdown` bzw. `text/plain` |
+| `size` | Dateigröße in Bytes |
+
+Dieselbe Datei erneut hinzufügen (gleicher Sales Channel, gleiche Sprache) erzeugt kein zweites
+Dokument (eindeutiger Schlüssel über `source_key`), sondern ersetzt Chunks und Datei-Metadaten.
+Eine geänderte Datei hat einen anderen Hash und wird ein **neues** Dokument; das alte bleibt
+bestehen.
+
+Fehler → Konsolenmeldung, Exit-Code 1, keine Zeilen und keine kopierte Datei:
+ungültige Datei (fehlt, Endung, Kodierung, kein Text), kein Endpoint konfiguriert
+(`Kein Embedding-Endpoint konfiguriert`), Endpoint nicht erreichbar oder fehlerhaft (Meldung des
+Clients, API-Key geschwärzt). Unbekannte Fehler (z. B. Datenbank) zeigen nur die Exception-Klasse.
+
+Grenzen:
+
+- **PDF** wird nicht unterstützt (MVP: `.md`, `.txt`); eine PDF-Bibliothek wäre eine neue
+  Abhängigkeit und ist offen.
+- Die tägliche Auffrischung berücksichtigt nur `source_type = cms_page`: Upload-Dokumente werden bei
+  einem Modellwechsel nicht `stale` und nicht neu eingebettet; `ai-chat:document:add` erneut
+  ausführen.
+- Es gibt noch keinen Befehl zum Entfernen eines Upload-Dokuments.
+- `--language` wird nur auf das Hex-Format geprüft, nicht auf Existenz der Sprache.

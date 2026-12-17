@@ -48,10 +48,12 @@ final readonly class DocumentWriter
      * Upserts the document as indexed and replaces its chunks in one transaction.
      *
      * @param list<list<float>> $vectors same order as $content->chunks
+     *
+     * @return string id of the document (hex)
      */
-    public function saveIndexed(DocumentScope $scope, DocumentContent $content, array $vectors, string $model): void
+    public function saveIndexed(DocumentScope $scope, DocumentContent $content, array $vectors, string $model): string
     {
-        $this->connection->transactional(function () use ($scope, $content, $vectors, $model): void {
+        return $this->connection->transactional(function () use ($scope, $content, $vectors, $model): string {
             $this->upsert($scope, $content, [
                 'model' => $model,
                 'dims' => \count($vectors[0] ?? []),
@@ -59,7 +61,10 @@ final readonly class DocumentWriter
                 'error' => null,
                 'indexed' => 1,
             ]);
-            $this->vectorStore->replaceDocument($this->findId($scope), $content->chunks, $vectors);
+            $documentId = $this->findId($scope);
+            $this->vectorStore->replaceDocument($documentId, $content->chunks, $vectors);
+
+            return $documentId;
         });
     }
 
