@@ -1,6 +1,6 @@
 # Spike-Zwischenstand (Gate G0, teilweise)
 
-Datum: 16.12.2026. Modellprüfung mit Ollama Cloud (vorhandener Key), Modell glm-5.4. Ein Mittwald-Key lag nicht vor.
+Datum: 16.12.2026. Modellprüfung mit Ollama Cloud (vorhandener Key), Modell glm-5.4. Embedding-Prüfung mit lokalem Ollama auf dem Mac, Modell bge-m3. Ein Mittwald-Key lag nicht vor.
 
 ## Stand der Prüfaufgaben
 
@@ -8,7 +8,7 @@ Datum: 16.12.2026. Modellprüfung mit Ollama Cloud (vorhandener Key), Modell glm
 |---|---|---|
 | 0.2 Store API | erledigt | 77 Treffer für „Grill“, Filtermöglichkeiten werden mitgeliefert; `limit` nicht angewandt; Kategorien-Route filtert nicht nach Begriff |
 | 0.3 Function Calling | erledigt, mit Ollama statt Mittwald | 4 von 5 Dialogen wie erwartet, siehe `agent.md` |
-| 0.4 Embeddings | offen | Ollama Cloud bietet keinen Embedding-Endpunkt; wird mit Mittwald-Key nachgeholt, siehe `embeddings.md` |
+| 0.4 Embeddings | erledigt, mit lokalem Ollama (bge-m3) statt Mittwald | 1024 Dimensionen, `dimensions` wird unterstützt, Batches bis 128, passende Paare 0,65 bis 0,77 gegen 0,44 unpassend, siehe `embeddings.md` |
 | 0.5 Key-Feld im Admin | erledigt | Feldtyp `password` existiert in 6.6 und 6.7 |
 
 ## Befunde aus Task 0.3 für Design und Plan
@@ -22,4 +22,4 @@ Datum: 16.12.2026. Modellprüfung mit Ollama Cloud (vorhandener Key), Modell glm
 
 ## Freigabeempfehlung
 
-Weiterbauen mit den Anpassungen aus den Punkten 1, 2 und 4. Offen bleiben Task 0.4 und die Modellqualität auf dem Mittwald-Modell, sobald ein Key vorliegt.
+Weiterbauen mit den Anpassungen aus den Punkten 1, 2 und 4. Aus der Embedding-Prüfung folgt ein Startwert von 0,5 für die Schwelle (`minScore`) statt 0,45. Offen bleiben die Messwerte des Mittwald-Endpunkts (Modellqualität, Latenz, Embedding-Parameter), sobald ein Key vorliegt.
