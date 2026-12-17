@@ -120,7 +120,7 @@ run_inner() {
         log "composer install (shopware root)"
         # Identical to the CI workflow: Composer refuses versions affected by security
         # advisories; the pinned Shopware tags are tested regardless (CI-only).
-        composer config --json policy.advisories.ignore '["twig/twig", "shopware/core", "shopware/storefront", "shopware/administration", "shopware/elasticsearch"]'
+        composer config --json policy.advisories.block false
         composer install --no-dev --no-interaction --no-progress
     fi
 
