@@ -118,8 +118,9 @@ run_inner() {
     cd "$shop_dir"
     if [ "$FRESH" = "1" ] || [ ! -d vendor/shopware ] || [ ! -f composer.lock ]; then
         log "composer install (shopware root)"
-        # Identical to the CI workflow: shopware/conflicts excludes current twig releases.
-        composer config --json policy.advisories.ignore '["twig/twig"]'
+        # Identical to the CI workflow: Composer refuses versions affected by security
+        # advisories; the pinned Shopware tags are tested regardless (CI-only).
+        composer config --json policy.advisories.ignore '["twig/twig", "shopware/core", "shopware/storefront", "shopware/administration", "shopware/elasticsearch"]'
         composer install --no-dev --no-interaction --no-progress
     fi
 
