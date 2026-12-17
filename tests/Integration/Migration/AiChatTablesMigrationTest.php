@@ -51,10 +51,11 @@ final class AiChatTablesMigrationTest extends TestCase
             'SELECT TABLE_NAME FROM information_schema.TABLES
              WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE \'ai\\_chat\\_%\''
         );
+        $expected = self::TABLES;
         sort($found);
-        sort(self::TABLES);
+        sort($expected);
 
-        self::assertSame(self::TABLES, $found);
+        self::assertSame($expected, $found);
     }
 
     public function testCanBeRunTwice(): void
