@@ -44,6 +44,11 @@
             <argument key="$cmsPageRepository" type="service" id="cms_page.repository"/>
         </service>
 
+        <!-- Agent tools (Task 3.3): product search through the sales channel repository (6.6 and 6.7) -->
+        <service id="AiChat\Service\Tools\SearchProductsTool">
+            <argument key="$productRepository" type="service" id="sales_channel.product.repository"/>
+        </service>
+
         <service id="AiChat\Service\Index\DocumentIngestor">
             <argument key="$projectDir">%kernel.project_dir%</argument>
         </service>

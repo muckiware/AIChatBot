@@ -240,5 +240,7 @@ und `searchIds(...)`: `IdSearchResult` – gleiche Signatur in beiden Versionen.
 5. **Suchroute** akzeptiert in 6.7 zusätzlich `GET`; Extension-Points
    (`ProductSearchRouteExtension`, `ProductSearchResolveCriteriaExtension`) nur in 6.7.
 6. **SEO-Ersetzung** in 6.7 mit Sonderfall für Headless-Kanäle.
-7. `RequestParamHelper::get` prüft in 6.7 die Request-Attribute nur noch mit Deprecation-Hinweis
+7. `NotEqualsFilter` gibt es erst ab 6.7; für beide Versionen
+   `new NotFilter(NotFilter::CONNECTION_AND, [new EqualsFilter($field, $value)])` nutzen.
+8. `RequestParamHelper::get` prüft in 6.7 die Request-Attribute nur noch mit Deprecation-Hinweis
    (Entfall in 6.8) – im Plugin Parameter immer in `query`/`request` setzen, nie in `attributes`.
