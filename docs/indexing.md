@@ -10,7 +10,8 @@
      (Fremdschlüssel `cms_slot.cms_block_id → cms_block.cms_section_id → cms_section.cms_page_id`,
      in 6.6 und 6.7 identisch).
 2. Pro (Seite, Sales Channel) genau eine `IndexPageMessage` (`AsyncMessageInterface`) über den
-   Message Bus. Es werden alle Sales Channels berücksichtigt.
+   Message Bus. Es werden nur aktive Sales Channels berücksichtigt (`active = true`);
+   der `PageIndexer` prüft das beim Laden des Kanals erneut.
 3. `IndexPageHandler` (`#[AsMessageHandler]`) ruft `PageIndexer::index($pageId, $salesChannelId)`.
 4. `PageIndexer`, je Sprache des Sales Channels (Assoziation `languages`, leer → `Defaults::LANGUAGE_SYSTEM`):
    - Seite mit `sections.blocks.slots` im Sprachkontext laden. Kontext:
@@ -58,9 +59,10 @@ Argumente werden autowired. Das funktioniert unverändert in 6.6 und 6.7.
 
 - `CmsTextExtractor` liest `getConfig()`, also nur die Slot-Übersetzung der jeweiligen Sprache.
   Hat eine Sprache keine eigene Slot-Übersetzung, entsteht für sie kein Dokument
-  (der Storefront zeigt dann den Text der Fallback-Sprache).
+  (der Storefront zeigt dann den Text der Fallback-Sprache). Das ist gewollt: die Suche weicht
+  über die Ausweichsprache aus (Design-Entscheidung D7).
 - Gelöschte Sections/Blocks/Slots lassen sich nach dem Löschen keiner Seite mehr zuordnen;
   die Seite wird erst bei der nächsten Änderung oder der täglichen Auffrischung neu indexiert.
-- Existiert der Sales Channel nicht mehr, passiert nichts (Aufräumen in Task 2.7).
-- Fehlertexte des Endpoints werden gekürzt übernommen; ob der Endpoint Eingabetext in seiner
+- Existiert der Sales Channel nicht mehr oder ist er inaktiv, passiert nichts; bestehende
+  Dokumente bleiben liegen (Aufräumen in Task 2.7).- Fehlertexte des Endpoints werden gekürzt übernommen; ob der Endpoint Eingabetext in seiner
   Fehlermeldung zurückgibt, lässt sich nicht vollständig ausschließen.

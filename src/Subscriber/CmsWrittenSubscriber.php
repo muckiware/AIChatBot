@@ -9,12 +9,13 @@ use Shopware\Core\Framework\DataAbstractionLayer\EntityRepository;
 use Shopware\Core\Framework\DataAbstractionLayer\Event\EntityWrittenContainerEvent;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Criteria;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\EqualsAnyFilter;
+use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\EqualsFilter;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\MultiFilter;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * Queues one IndexPageMessage per (affected CMS page, sales channel) when CMS
+ * Queues one IndexPageMessage per (affected CMS page, active sales channel) when CMS
  * pages, sections, blocks or slots are written in the live version.
  */
 final readonly class CmsWrittenSubscriber implements EventSubscriberInterface
@@ -50,7 +51,8 @@ final readonly class CmsWrittenSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $salesChannelIds = array_unique($this->salesChannelRepository->searchIds(new Criteria(), $context)->getIds());
+        $activeChannels = (new Criteria())->addFilter(new EqualsFilter('active', true));
+        $salesChannelIds = array_unique($this->salesChannelRepository->searchIds($activeChannels, $context)->getIds());
         foreach ($pageIds as $pageId) {
             foreach ($salesChannelIds as $salesChannelId) {
                 if (\is_string($salesChannelId)) {

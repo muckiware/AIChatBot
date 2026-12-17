@@ -12,6 +12,7 @@ use Shopware\Core\Framework\Api\Context\SystemSource;
 use Shopware\Core\Framework\Context;
 use Shopware\Core\Framework\DataAbstractionLayer\EntityRepository;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Criteria;
+use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\EqualsFilter;
 use Shopware\Core\System\SalesChannel\SalesChannelEntity;
 
 /**
@@ -39,7 +40,7 @@ final readonly class PageIndexer
     {
         $languageIds = $this->languageIds($salesChannelId);
         if ($languageIds === null) {
-            $this->logger->info('AiChat: sales channel for page indexing not found', ['salesChannelId' => $salesChannelId]);
+            $this->logger->info('AiChat: sales channel for page indexing not found or inactive', ['salesChannelId' => $salesChannelId]);
 
             return;
         }
@@ -72,10 +73,12 @@ final readonly class PageIndexer
         }
     }
 
-    /** @return list<string>|null language ids (hex); null when the sales channel does not exist */
+    /** @return list<string>|null language ids (hex); null when the sales channel does not exist or is inactive */
     private function languageIds(string $salesChannelId): ?array
     {
-        $criteria = (new Criteria([$salesChannelId]))->addAssociation('languages');
+        $criteria = (new Criteria([$salesChannelId]))
+            ->addFilter(new EqualsFilter('active', true))
+            ->addAssociation('languages');
         $salesChannel = $this->salesChannelRepository->search($criteria, Context::createDefaultContext())->first();
         if (!$salesChannel instanceof SalesChannelEntity) {
             return null;

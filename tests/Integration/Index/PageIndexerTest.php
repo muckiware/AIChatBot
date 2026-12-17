@@ -211,6 +211,21 @@ final class PageIndexerTest extends TestCase
         self::assertSame(0, $this->totalChunkCount(), 'Bei einem Embedding-Fehler werden keine Chunks gespeichert.');
     }
 
+    public function testInaktiverSalesChannelBekommtKeinDokument(): void
+    {
+        $this->repository('sales_channel.repository')->update(
+            [['id' => $this->salesChannelId, 'active' => false]],
+            Context::createDefaultContext()
+        );
+        $this->configureEndpoint();
+
+        $this->indexer->index($this->pageId, $this->salesChannelId);
+
+        self::assertSame([], $this->documents(), 'Ein inaktiver Sales Channel darf kein Dokument erhalten.');
+        self::assertSame(0, $this->totalChunkCount(), 'Für einen inaktiven Sales Channel entstehen keine Chunks.');
+        self::assertSame(0, $this->embeddingClient->calls, 'Für einen inaktiven Sales Channel wird kein Embedding angefordert.');
+    }
+
     private function configureEndpoint(): void
     {
         $this->systemConfig->set('AiChat.config.llmBaseUrl', 'http://embedding.invalid/v1', $this->salesChannelId);
@@ -262,6 +277,7 @@ final class PageIndexerTest extends TestCase
             'id' => $id,
             'typeId' => Defaults::SALES_CHANNEL_TYPE_STOREFRONT,
             'name' => 'AiChat indexer test',
+            'active' => true,
             'accessKey' => AccessKeyHelper::generateAccessKey('sales-channel'),
             'languageId' => Defaults::LANGUAGE_SYSTEM,
             'currencyId' => Defaults::CURRENCY,
