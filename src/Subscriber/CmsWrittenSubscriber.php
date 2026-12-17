@@ -52,12 +52,14 @@ final readonly class CmsWrittenSubscriber implements EventSubscriberInterface
         }
 
         $activeChannels = (new Criteria())->addFilter(new EqualsFilter('active', true));
-        $salesChannelIds = array_unique($this->salesChannelRepository->searchIds($activeChannels, $context)->getIds());
+        // 6.6 types getIds() as list<string>|list<array<string, string>> (mapping tables); sales_channel ids are strings.
+        $salesChannelIds = array_unique(array_filter(
+            $this->salesChannelRepository->searchIds($activeChannels, $context)->getIds(),
+            \is_string(...),
+        ));
         foreach ($pageIds as $pageId) {
             foreach ($salesChannelIds as $salesChannelId) {
-                if (\is_string($salesChannelId)) {
-                    $this->messageBus->dispatch(new IndexPageMessage($pageId, $salesChannelId));
-                }
+                $this->messageBus->dispatch(new IndexPageMessage($pageId, $salesChannelId));
             }
         }
     }

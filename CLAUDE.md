@@ -15,7 +15,8 @@ KI-Chatbot für den Storefront: Agent mit Werkzeugen (Produkte über echte Shopd
 - Unit-Tests: `docker exec -w /var/www/html ddev-sw67-web bash -lc 'vendor/bin/phpunit --configuration=custom/static-plugins/AiChatPlugin/phpunit.xml.dist --testsuite Unit'`
 - Integrationstests (dauern rund 5 Minuten, installiert Shopware in einem Workspace): `./tests/Integration/run-shopware.sh --shopware v6.7.17.0 --mysql 8.4` und `--shopware v6.6.10.32 --mysql 8.0` vom Plugin-Ordner auf dem Host.
 - Direkt nach einer Dateiänderung kann der Container einen veralteten Stand sehen (Mutagen-Sync). Kommt ein Fehler, der nicht zur Änderung passt, den Befehl einmal wiederholen.
-- PHPStan ist lokal nicht installiert; es läuft in der CI.
+- PHPStan (Level 8) läuft in der CI. Lokal gibt es PHPStan nur im Harness-Workspace, also **erst nach einem Lauf von `run-shopware.sh`**:
+  `docker exec -w /tmp/aichat-integration/shop-v6.7.17.0 ddev-sw67-web bash -lc 'vendor/bin/phpstan analyse -n --no-progress --memory-limit=2G -c custom/plugins/AiChatPlugin/phpstan.neon --error-format=raw'` (für 6.6 `shop-v6.6.10.32`). Der Workspace enthält eine Kopie des Plugins: vorher den aktuellen Stand übertragen, z. B. `cp -r src/. /tmp/aichat-integration/shop-<tag>/custom/plugins/AiChatPlugin/src/` im Container vom Plugin-Ordner aus. Beide Versionen prüfen, weil die Shopware-Typen sich unterscheiden (z. B. `IdSearchResult::getIds()`).
 - Shopware-Klassen und Signaturen: `vendor/shopware/` im Projekt `sw67` (6.7) und `sw66` (6.6). Vor der Benutzung eines Shopware-Dienstes die Signatur in beiden Versionen nachlesen (`grep -n "public function" <datei>`), nicht raten.
 
 ## Code-Konventionen

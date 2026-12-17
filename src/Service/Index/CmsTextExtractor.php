@@ -98,7 +98,10 @@ final class CmsTextExtractor
         ));
     }
 
-    /** @param list<array{heading: string, text: string}> $parts */
+    /**
+     * @param list<array{heading: string, text: string}> $parts
+     * @param array{heading: string, text: string}       $current
+     */
     private function walk(\DOMNode $node, array &$parts, array &$current): void
     {
         foreach ($node->childNodes as $child) {

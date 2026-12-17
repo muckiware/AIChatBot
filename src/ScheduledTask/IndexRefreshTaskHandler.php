@@ -187,7 +187,11 @@ final class IndexRefreshTaskHandler extends ScheduledTaskHandler
         if ($salesChannelIds === []) {
             return;
         }
-        $existing = $this->salesChannelRepository->searchIds(new Criteria($salesChannelIds), Context::createDefaultContext())->getIds();
+        // 6.6 types getIds() as list<string>|list<array<string, string>> (mapping tables); sales_channel ids are strings.
+        $existing = array_filter(
+            $this->salesChannelRepository->searchIds(new Criteria($salesChannelIds), Context::createDefaultContext())->getIds(),
+            \is_string(...),
+        );
 
         foreach (array_diff($salesChannelIds, $existing) as $salesChannelId) {
             try {

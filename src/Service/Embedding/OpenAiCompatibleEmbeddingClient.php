@@ -17,7 +17,8 @@ final readonly class OpenAiCompatibleEmbeddingClient implements EmbeddingClientI
     public function embed(array $texts, EmbeddingConfig $config): array
     {
         $vectors = [];
-        foreach (array_chunk($texts, $config->batchSize) as $batch) {
+        // EmbeddingConfig already rejects values < 1; max() makes that visible to static analysis.
+        foreach (array_chunk($texts, max(1, $config->batchSize)) as $batch) {
             array_push($vectors, ...$this->embedBatch($batch, $config));
         }
         $this->assertSameDimension($vectors);

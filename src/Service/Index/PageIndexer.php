@@ -141,7 +141,7 @@ final readonly class PageIndexer
 
     private function fail(DocumentScope $scope, DocumentContent $content, \Throwable $e, ?EmbeddingConfig $config): void
     {
-        $error = self::errorText($e, $config?->apiKey ?? '');
+        $error = self::errorText($e, $config->apiKey ?? '');
         $this->documents->markFailed($scope, $content, $error);
         $this->logger->warning('AiChat: indexing a CMS page failed', [
             'pageId' => $scope->sourceKey,
