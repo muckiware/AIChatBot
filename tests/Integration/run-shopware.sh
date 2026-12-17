@@ -39,7 +39,7 @@ readonly DEFAULT_WORKSPACE="/tmp/aichat-integration"
 readonly MYSQL_PORT_80="3390"
 readonly MYSQL_PORT_84="3394"
 readonly MYSQL_ROOT_PASSWORD="root"
-readonly PLUGIN_COMPOSER_NAME="muckiware/ai-chat-plugin"
+readonly PLUGIN_COMPOSER_NAME="muckiware/aichatbot"
 readonly PLUGIN_CLASS_NAME="AiChatPlugin"
 
 log() { printf '\033[1;36m[aichat-harness]\033[0m %s\n' "$*"; }

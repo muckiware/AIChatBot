@@ -12,7 +12,7 @@ on:
 env:
   MODULE_NAME: AiChatPlugin
   MODULE_DIR: custom/plugins/AiChatPlugin
-  COMPOSER_NAME: muckiware/ai-chat-plugin
+  COMPOSER_NAME: muckiware/aichatbot
   TEST_DATABASE_URL: "mysql://root:root@127.0.0.1:3306/db_test"
 
 jobs:

@@ -1,5 +1,5 @@
 {
-  "name": "muckiware/ai-chat-plugin",
+  "name": "muckiware/aichatbot",
   "description": "AI chatbot for Shopware storefronts: product advisory over store data and answers with citations from shop content",
   "type": "shopware-platform-plugin",
   "license": "MIT",
