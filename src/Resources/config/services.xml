@@ -6,6 +6,7 @@
     <services>
         <defaults public="false" autowire="true" autoconfigure="true"/>
 
-        <prototype namespace="AiChat\" resource="../../" exclude="../../Resources/** ../../**/{Entity,Migration,Command,Message,ScheduledTask,Subscriber}/**"/>
+        <!-- Migrations are not services; everything else under src/ is registered by default. -->
+        <prototype namespace="AiChat\" resource="../../" exclude="../../Resources/** ../../Migration/**"/>
     </services>
 </container>
