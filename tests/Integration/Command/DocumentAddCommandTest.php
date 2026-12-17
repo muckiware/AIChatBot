@@ -58,6 +58,8 @@ final class DocumentAddCommandTest extends TestCase
 
     private const MARKDOWN = "# Versand\nWir liefern innerhalb von **zwei** Werktagen.\n\n## Rückgabe\nRücksendungen sind 30 Tage lang möglich.\n";
 
+    private const MARKDOWN_NEW = "# Lieferzeit\nJetzt in einem Werktag.\n";
+
     private Connection $connection;
 
     private SystemConfigService $systemConfig;
@@ -181,6 +183,68 @@ final class DocumentAddCommandTest extends TestCase
         $secondChunkIds = $this->connection->fetchFirstColumn('SELECT id FROM ai_chat_chunk');
         self::assertCount(2, $secondChunkIds);
         self::assertSame([], array_intersect($firstChunkIds, $secondChunkIds), 'Die Chunks müssen ersetzt sein.');
+    }
+
+    public function testGleicherDateinameMitNeuemInhaltErsetztDasDokument(): void
+    {
+        $this->configureEndpoint();
+        $path = $this->sourceFile('versand-info.md', self::MARKDOWN);
+        $tester = $this->addTester();
+        $tester->execute(['path' => $path, '--sales-channel' => $this->salesChannelId]);
+        $oldFile = $this->projectDir . '/files/aichat/' . hash('sha256', self::MARKDOWN) . '.md';
+        self::assertFileExists($oldFile);
+
+        $this->sourceFile('versand-info.md', self::MARKDOWN_NEW);
+        self::assertSame(Command::SUCCESS, $tester->execute(['path' => $path, '--sales-channel' => $this->salesChannelId]), $tester->getDisplay());
+
+        $newHash = hash('sha256', self::MARKDOWN_NEW);
+        self::assertSame([$newHash], $this->connection->fetchFirstColumn('SELECT source_key FROM ai_chat_document'), 'Eindeutig je Dateiname: das alte Dokument ist ersetzt, source_key ist der neue Hash.');
+        self::assertSame(
+            [['heading' => 'Lieferzeit', 'content' => 'Jetzt in einem Werktag.']],
+            $this->connection->fetchAllAssociative('SELECT heading, content FROM ai_chat_chunk ORDER BY position'),
+            'Nur die Chunks des neuen Inhalts bleiben.'
+        );
+        self::assertSame(
+            ['files/aichat/' . $newHash . '.md'],
+            $this->connection->fetchFirstColumn('SELECT storage_path FROM ai_chat_document_file'),
+            'Die Datei-Metadaten zeigen auf die neue Datei.'
+        );
+        self::assertFileDoesNotExist($oldFile, 'Die alte Datei wird entfernt.');
+        self::assertFileExists($this->projectDir . '/files/aichat/' . $newHash . '.md');
+    }
+
+    public function testAndererDateinameErzeugtEinWeiteresDokument(): void
+    {
+        $this->configureEndpoint();
+        $tester = $this->addTester();
+        $tester->execute(['path' => $this->sourceFile('versand-info.md', self::MARKDOWN), '--sales-channel' => $this->salesChannelId]);
+        $tester->execute(['path' => $this->sourceFile('lieferzeit.md', self::MARKDOWN_NEW), '--sales-channel' => $this->salesChannelId]);
+
+        self::assertSame(2, $this->rowCount('ai_chat_document'), 'Verschiedene Dateinamen sind verschiedene Dokumente.');
+        self::assertSame(2, $this->rowCount('ai_chat_document_file'));
+    }
+
+    public function testErsetzteDateiBleibtWennEinAndererScopeSieNutzt(): void
+    {
+        $this->configureEndpoint();
+        $otherLanguage = Uuid::randomHex();
+        $tester = $this->addTester();
+        $path = $this->sourceFile('versand-info.md', self::MARKDOWN);
+        $tester->execute(['path' => $path, '--sales-channel' => $this->salesChannelId, '--language' => $otherLanguage]);
+        $tester->execute(['path' => $path, '--sales-channel' => $this->salesChannelId]);
+
+        $this->sourceFile('versand-info.md', self::MARKDOWN_NEW);
+        self::assertSame(Command::SUCCESS, $tester->execute(['path' => $path, '--sales-channel' => $this->salesChannelId]));
+
+        self::assertSame(
+            [hash('sha256', self::MARKDOWN), hash('sha256', self::MARKDOWN_NEW)],
+            $this->connection->fetchFirstColumn('SELECT source_key FROM ai_chat_document ORDER BY language_id = ? DESC', [hex2bin($otherLanguage)]),
+            'Nur das Dokument im eigenen Scope (Sales Channel, Sprache) wird ersetzt.'
+        );
+        self::assertFileExists(
+            $this->projectDir . '/files/aichat/' . hash('sha256', self::MARKDOWN) . '.md',
+            'Eine Datei, auf die ein anderer Scope noch zeigt, bleibt liegen.'
+        );
     }
 
     public function testUngueltigeEndungEndetMitFehlerOhneZeilen(): void

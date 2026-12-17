@@ -170,10 +170,19 @@ Die beiden `index`-Befehle planen nur ein; indexiert wird beim Abarbeiten der Qu
 | `mime` | `text/markdown` bzw. `text/plain` |
 | `size` | Dateigröße in Bytes |
 
-Dieselbe Datei erneut hinzufügen (gleicher Sales Channel, gleiche Sprache) erzeugt kein zweites
-Dokument (eindeutiger Schlüssel über `source_key`), sondern ersetzt Chunks und Datei-Metadaten.
-Eine geänderte Datei hat einen anderen Hash und wird ein **neues** Dokument; das alte bleibt
-bestehen.
+Ein Upload ist eindeutig je **(Sales Channel, Sprache, Dateiname)**; `source_key` bleibt der
+Hash der Datei.
+
+- Gleicher Name, gleicher Inhalt: kein zweites Dokument, Chunks und Datei-Metadaten werden ersetzt.
+- Gleicher Name, anderer Inhalt: das vorhandene Dokument wird in derselben Transaktion samt
+  Chunks und `ai_chat_document_file`-Zeilen gelöscht und durch das neue (neuer `source_key`)
+  ersetzt. Die alte Datei unter `files/aichat/` wird **nach** dem Commit gelöscht, aber nur,
+  wenn keine `ai_chat_document_file`-Zeile mehr auf sie zeigt (gleiche Datei in einem anderen
+  Sales Channel oder einer anderen Sprache bleibt erhalten).
+- Anderer Name: ein weiteres Dokument.
+- Anderer Name, aber derselbe Inhalt wie ein vorhandener Upload im selben Scope: wegen des
+  eindeutigen Schlüssels `(sales_channel_id, language_id, source_type, source_key)` gibt es kein
+  zweites Dokument; das vorhandene übernimmt Titel und Dateiname der neuen Datei.
 
 Fehler → Konsolenmeldung, Exit-Code 1, keine Zeilen und keine kopierte Datei:
 ungültige Datei (fehlt, Endung, Kodierung, kein Text), kein Endpoint konfiguriert

@@ -12,10 +12,12 @@ use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Indexes an uploaded Markdown or text file like a CMS page: extract → chunk →
- * embed → store. The document is keyed by the sha256 of the file (source_type
- * upload); the file is copied to files/aichat/<sha256>.<ext> below the project
- * root. Rows and file copy are written in one transaction, after the embeddings
- * have been fetched, so a failure leaves neither rows nor a copied file.
+ * embed → store. source_key is the sha256 of the file (source_type upload); an
+ * upload is unique per sales channel, language and file name, so adding a file
+ * with a known name replaces the previous document. The file is copied to
+ * files/aichat/<sha256>.<ext> below the project root. Rows and file copy are
+ * written in one transaction, after the embeddings have been fetched, so a
+ * failure leaves neither rows nor a copied file.
  */
 final readonly class DocumentIngestor
 {
@@ -52,16 +54,63 @@ final readonly class DocumentIngestor
 
         $scope = new DocumentScope($salesChannelId, $languageId, $hash, DocumentScope::SOURCE_UPLOAD);
         $storagePath = self::STORAGE_DIR . '/' . $hash . '.' . $extension;
-        $documentId = $this->connection->transactional(function () use ($scope, $content, $vectors, $config, $path, $storagePath): string {
+        /** @var array{string, list<string>} $saved */
+        $saved = $this->connection->transactional(function () use ($scope, $content, $vectors, $config, $path, $storagePath): array {
+            $replacedPaths = $this->removeUploadWithSameFileName($scope, basename($path));
             $documentId = $this->documents->saveIndexed($scope, $content, $vectors, $config->model);
             $this->saveFileRow($scope, $documentId, $path, $storagePath);
             // Last step: a failing copy rolls the rows back.
             (new Filesystem())->copy($path, $this->projectDir . '/' . $storagePath, true);
 
-            return $documentId;
+            return [$documentId, $replacedPaths];
         });
+        [$documentId, $replacedPaths] = $saved;
+        // Only after the commit: a rollback must not lose the files of the replaced document.
+        $this->removeUnreferencedFiles($replacedPaths);
 
         return new IngestedDocument($documentId, $content->title, \count($content->chunks), $storagePath);
+    }
+
+    /**
+     * An upload is unique per sales channel, language and file name: a previous upload with the
+     * same name but other content (other source_key) is deleted with chunks and file rows.
+     *
+     * @return list<string> storage paths of the deleted file rows
+     */
+    private function removeUploadWithSameFileName(DocumentScope $scope, string $fileName): array
+    {
+        $previous = $this->connection->fetchAllAssociative(
+            'SELECT d.id, d.source_key, f.storage_path FROM ai_chat_document d
+             INNER JOIN ai_chat_document_file f ON f.document_id = d.id
+             WHERE d.sales_channel_id = ? AND d.language_id = ? AND d.source_type = ? AND f.file_name = ? AND d.source_key <> ?',
+            [
+                Uuid::fromHexToBytes($scope->salesChannelId),
+                Uuid::fromHexToBytes($scope->languageId),
+                DocumentScope::SOURCE_UPLOAD,
+                mb_substr($fileName, 0, 255),
+                $scope->sourceKey,
+            ]
+        );
+        foreach ($previous as $row) {
+            $this->connection->executeStatement('DELETE FROM ai_chat_document_file WHERE document_id = ?', [$row['id']]);
+            $this->documents->delete(new DocumentScope($scope->salesChannelId, $scope->languageId, (string) $row['source_key'], DocumentScope::SOURCE_UPLOAD));
+        }
+
+        return array_values(array_unique(array_map(static fn (array $row): string => (string) $row['storage_path'], $previous)));
+    }
+
+    /** @param list<string> $storagePaths deleted only below STORAGE_DIR and when no file row points to them any more */
+    private function removeUnreferencedFiles(array $storagePaths): void
+    {
+        foreach ($storagePaths as $storagePath) {
+            if (!str_starts_with($storagePath, self::STORAGE_DIR . '/') || str_contains($storagePath, '..')) {
+                continue;
+            }
+            $referenced = $this->connection->fetchOne('SELECT 1 FROM ai_chat_document_file WHERE storage_path = ? LIMIT 1', [$storagePath]);
+            if ($referenced === false) {
+                (new Filesystem())->remove($this->projectDir . '/' . $storagePath);
+            }
+        }
     }
 
     /**
