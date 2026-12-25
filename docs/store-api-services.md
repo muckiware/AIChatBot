@@ -106,6 +106,26 @@ abstract class AbstractProductDetailRoute
   Konfigurator-Laden. In 6.6 wird beides immer geladen (teuer) – für ein Detail-Werkzeug ist
   `sales_channel.product.repository` mit `Criteria([$id])` in beiden Versionen günstiger.
 
+### Produktdetail über das Repository (Task 3.5, `get_product`)
+
+Entschieden: `get_product` nutzt das Repository, nicht die Route. Was es dafür braucht, ist in 6.6 und
+6.7 gleich vorhanden:
+
+- `parentId`: `ParentFkField(ProductDefinition::class)` → Feld `parentId`, Spalte `parent_id`;
+  `NULL` beim Hauptprodukt. Variante → Hauptprodukt löst das Werkzeug selbst auf (die Route wählt
+  dagegen die Haupt-/beste Variante für die Detailseite).
+- Assoziationen: `properties` (vererbt) und `options` (Variantenoptionen, nicht vererbt), jeweils
+  `property_group_option` mit `group`; `children` ist `ChildrenAssociationField`.
+- `available`: gespeichertes, schreibgeschütztes Feld, gesetzt von `StockStorage::updateAvailableFlag()`
+  (identisches SQL in beiden Versionen: bei Abverkauf `stock >= minPurchase`, sonst immer verfügbar;
+  `isCloseout`/`minPurchase` vom Elternteil geerbt). Im Sales-Channel-Kontext liefert der
+  Standard-`StockStorage::load()` nichts, es bleibt beim gespeicherten Wert.
+- Varianten-Optionen in Gruppenreihenfolge: `ProductVariationBuilder` füllt `variation` beim Laden
+  (wenn `options.group` geladen ist). `PropertyGroup.position` ist übersetzt; der Builder liest es nur
+  in der Kontextsprache.
+- Preise der Varianten (`calculatedPrice`) und `available` kommen beim Repository-Weg mit, wie bei der
+  Route; es fehlt nichts.
+
 ## 3. Kategorien – `AbstractCategoryRoute`, `AbstractNavigationRoute`, `AbstractCategoryListRoute`
 
 ```php

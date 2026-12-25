@@ -99,17 +99,9 @@ final class SearchProductsTool implements ToolInterface
         $links = $this->linkBuilder->build(array_map(static fn (SalesChannelProductEntity $p): string => $p->getId(), $products), $context);
         $currency = $context->getCurrency()->getIsoCode();
 
-        return array_map(static function (SalesChannelProductEntity $product) use ($links, $currency): ProductCard {
-            $name = $product->getTranslation('name');
-
-            return new ProductCard(
-                $product->getId(),
-                \is_string($name) ? $name : (string) $product->getName(),
-                $product->getProductNumber(),
-                $links[$product->getId()] ?? '',
-                $product->getCalculatedPrice()->getUnitPrice(),
-                $currency,
-            );
-        }, $products);
+        return array_map(
+            static fn (SalesChannelProductEntity $product): ProductCard => ProductCard::fromProduct($product, $links[$product->getId()] ?? '', $currency),
+            $products
+        );
     }
 }

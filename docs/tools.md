@@ -293,3 +293,90 @@ System-Konfiguration `AiChat.config.categoryMapping` je Sales Channel, JSON-Obje
 - Ungültige Argumente → Validator-Meldung, kein Repository-Aufruf.
 - Jede Exception → `fromError('Category search failed')`, Log `AiChat get_categories failed` mit nur
   der Exception-Klasse.
+
+## `get_product`
+
+Klassen: `GetProductTool` (Werkzeug), `ProductDetailLoader` (Abfragen), `HtmlToPlainText`
+(Beschreibung), `ProductProperty`/`ProductVariant` (readonly DTOs, mit Sortierung), dazu `ProductCard`
+(`ProductCard::fromProduct()`, auch von `search_products` genutzt) und `ProductLinkBuilder`. Dienst in
+`services.xml` mit `sales_channel.product.repository` als `$productRepository`.
+
+Zweck: Zu einer Produkt-ID aus `search_products` die Einzelheiten nachladen (Beschreibung,
+Eigenschaften, Varianten, Verfügbarkeit), wenn der Kunde nach einem bestimmten Produkt fragt.
+
+### Schema
+
+| Argument | Typ | Bedeutung |
+|---|---|---|
+| `id` | string, **Pflicht** | Produkt-ID (32 Zeichen hex, Groß-/Kleinschreibung egal) oder ID einer Variante. Ungültiges Format → `Argument "id" must be a valid id.` (ohne Wert, kein Repository-Aufruf). |
+
+### Umsetzung (gleich in 6.6 und 6.7)
+
+**Entschieden (Task 3.5):** Laden über `sales_channel.product.repository` mit `Criteria([$id])` im
+Sales-Channel-Kontext, nicht über `AbstractProductDetailRoute` (die Route lädt in 6.6 immer CMS-Seite
+und Konfigurator, siehe `store-api-services.md` Abschnitt 2; außerdem gilt für alle Werkzeuge
+Repository statt Store-API-Route).
+
+| Schritt | Criteria |
+|---|---|
+| Produkt | `Criteria([$id])` + `ProductAvailableFilter($salesChannelId, VISIBILITY_SEARCH)` + Assoziation `properties.group`. Was die Suche nicht liefert, ist auch per ID nicht abrufbar. |
+| Variante → Hauptprodukt | Hat der Treffer eine `parentId` (`ParentFkField` → Feld `parentId`, Spalte `parent_id`, in beiden Versionen gleich; bei Hauptprodukten `NULL`), wird das Elternteil mit denselben Criteria geladen – wie die Produktdetailseite. Ist das Elternteil nicht sichtbar: `Product not found`. |
+| Varianten | `EqualsFilter('parentId', $id)` + `ProductAvailableFilter(…, VISIBILITY_SEARCH)` (enthält `active = true`, Sichtbarkeit wird vom Elternteil geerbt) + Assoziation `options.group`. Es werden **alle** aktiven Varianten geladen (für Sortierung und Zählung), geliefert werden höchstens 20. |
+
+### Ergebnis
+
+```json
+{
+  "productId": "<hex>", "name": "Espresso", "productNumber": "SW10001",
+  "link": "https://shop.example/detail/...", "price": 19.99, "currency": "EUR",
+  "description": "…reiner Text, höchstens 1000 Zeichen…",
+  "properties": [{"name": "Röstgrad", "value": "Mittel"}],
+  "variants": [{"id": "<hex>", "name": "Espresso", "options": ["1 kg"], "price": 34.99, "available": true}],
+  "variantCount": 1,
+  "available": true,
+  "isEmpty": false
+}
+```
+
+- `productId` … `currency`: wie ein Treffer von `search_products` (`ProductCard::fromProduct()`),
+  `link` über `ProductLinkBuilder`.
+- `description`: `getTranslation('description')` (vererbt, Sprachkette des Kontexts) durch
+  `HtmlToPlainText::convert($html, 1000)`: Inhalt von `<script>`/`<style>` entfällt, Block-Tags (`p`,
+  `br`, `li`, `td`, `h1`–`h6` …) werden zu Leerzeichen, dann `strip_tags`, `html_entity_decode`
+  (`ENT_QUOTES | ENT_HTML5`, UTF-8), Leerraum inkl. geschütztem Leerzeichen zusammengefasst, `trim`.
+  Länger als 1000 Zeichen (`mb_strlen`): am letzten Leerzeichen vor der Grenze gekappt (ein Wort ohne
+  Leerzeichen wird hart gekappt), kein Auslassungszeichen. Ohne Beschreibung `''`.
+- `properties`: je Option aus `properties` eine Zeile, `name` = übersetzter Gruppenname, `value` =
+  übersetzter Optionsname; sortiert nach `name`, dann `value` (byteweise, `strcmp`).
+- `variants`: `options` aus `getVariation()` – das Feld setzt Shopwares `ProductVariationBuilder` beim
+  Laden (`ProductSubscriber`, 6.6 und 6.7 gleich), sortiert nach `group.position`, dann Gruppenname –
+  dieselbe Reihenfolge, die das Storefront für Varianten zeigt. `position` ist ein `TranslatedField`;
+  der Builder liest `get('position')`, also nur den Wert der **Kontextsprache** ohne Rückfall. Fehlt
+  die Übersetzung in der Kontextsprache, sind die Positionen `null` und es zählt der Gruppenname
+  (beobachtet in 6.6 mit einer nur in der Systemsprache gepflegten Position; der Code des Builders
+  ist in 6.6 und 6.7 gleich).
+  `name` = übersetzter (geerbter) Name, `price` = Stückpreis wie oben. Sortiert nach `name`, dann
+  Optionsnamen der Reihe nach, dann ID (byteweise, `strcmp` – numerisch aussehende IDs werden nicht als
+  Zahl verglichen); die ersten 20. `variantCount` = Anzahl aller aktiven, sichtbaren Varianten.
+- `available` (Produkt und Variante): `getAvailable()`, das gespeicherte Feld `product.available`
+  (`WriteProtected`). Shopware setzt es in 6.6 und 6.7 gleich in `StockStorage::updateAvailableFlag()`
+  (beim Schreiben über den `ProductIndexer` und bei Bestandsänderungen durch Bestellungen):
+
+  ```sql
+  available = IFNULL(COALESCE(is_closeout, parent.is_closeout, 0) * stock
+                     >= COALESCE(is_closeout, parent.is_closeout, 0) * IFNULL(min_purchase, parent.min_purchase), 0)
+  ```
+
+  Ohne Abverkauf also immer verfügbar; mit Abverkauf (`isCloseout`, vom Elternteil geerbt) nur, wenn
+  der Bestand mindestens die Mindestabnahme erreicht. Im Sales-Channel-Kontext kann ein eigener
+  `AbstractStockStorage::load()` den Wert überschreiben (`LoadProductStockSubscriber`); der
+  Standard-`StockStorage` liefert dort nichts, es bleibt beim gespeicherten Feld. Keine eigene Logik
+  im Plugin.
+- `isEmpty` ist immer `false`; ohne Treffer gibt es einen Fehler (siehe unten).
+
+### Fehler
+
+- Ungültige Argumente (Validator, dann ID-Format) → Meldung, kein Repository-Aufruf.
+- Unbekannte oder nicht (in der Suche) sichtbare ID → `fromError('Product not found')`.
+- Jede Exception → `fromError('Product detail failed')`, Log `AiChat get_product failed` mit nur der
+  Exception-Klasse.
