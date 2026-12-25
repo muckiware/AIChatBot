@@ -381,3 +381,81 @@ Repository statt Store-API-Route).
 - Unbekannte oder nicht (in der Suche) sichtbare ID → `fromError('Product not found')`.
 - Jede Exception → `fromError('Product detail failed')`, Log `AiChat get_product failed` mit nur der
   Exception-Klasse.
+
+## `search_content`
+
+Klassen: `SearchContentTool` (Werkzeug), `PluginContentRetriever` (`ContentRetrieverInterface`, Ablauf
+mit Sprachausweich), `QueryEmbedder` (Frage einbetten), `ContentHitFactory` (Links, Gebietsschema),
+`LanguageLocaleLoader`, `CmsPageLinkBuilder` (über `StorefrontLinkBuilder`, den auch
+`ProductLinkBuilder` nutzt), `ContentHit` (readonly DTO), Einstellungen `ContentSearchSettings` /
+`ContentSearchSettingsProvider`. In `services.xml`: Alias `ContentRetrieverInterface` →
+`PluginContentRetriever`, `language.repository` als `$languageRepository` des `LanguageLocaleLoader`.
+
+Zweck: Fragen zu Shop-Inhalten (Versand, Rückgabe, FAQ, AGB) aus dem Index des Plugins beantworten,
+mit Quelle (Design-Entscheidungen D5, D7).
+
+### Schema
+
+| Argument | Typ | Bedeutung |
+|---|---|---|
+| `query` | string, **Pflicht** | Frage des Kunden oder umformulierte Suchfrage |
+
+### Einstellungen (System-Konfiguration je Sales Channel)
+
+| Schlüssel | Standard | Zulässig | Sonst |
+|---|---|---|---|
+| `AiChat.config.topK` | 5 | ganze Zahl 1–20 (auch als Zahl-String) | Standard |
+| `AiChat.config.minScore` | 0,5 | Zahl 0–1 (auch als Zahl-String) | Standard |
+| `AiChat.config.fallbackLanguageIds` | `[Defaults::LANGUAGE_SYSTEM]` | JSON-Liste von Hex-Sprach-IDs (oder bereits gelesene Liste) | ungültige Einträge und Dubletten entfallen; leer/unlesbar → System-Standardsprache |
+
+Task 5.1 übernimmt die Werte in `AiChatSettings` und `config.xml`.
+
+### Ablauf (`PluginContentRetriever`)
+
+1. Frage einbetten mit Endpunkt und Modell des Index (`EmbeddingConfigProvider::forSalesChannel()`,
+   `EmbeddingClientInterface::embed([$query])`): eine Anfrage, ein Vektor. Kein Endpunkt →
+   `DomainException`. Nicht genau ein Vektor, leerer Vektor oder Länge ≠ `embeddingDimensions`
+   (wenn > 0) → `EmbeddingException`.
+2. `VectorStoreInterface::search()` in der Kundensprache (`SalesChannelContext::getLanguageId()`)
+   mit `topK` und `minScore` (nur Dokumente mit Status `indexed`). Treffer → fertig, `fallback: false`.
+3. Kein Treffer: je Ausweichsprache (Kundensprache übersprungen) mit denselben Grenzen suchen; alle
+   Treffer zusammen nach Score absteigend, höchstens `topK`, `fallback: true`. Der Score wird nicht
+   herabgesetzt.
+
+`VectorHit` liefert dazu `languageId`, `sourceType`, `sourceKey` des Dokuments.
+
+### Links und Sprache
+
+- `url`: `ai_chat_document.url` ist `NULL`; der Link entsteht beim Suchen. Für `source_type = cms_page`
+  ist `source_key` die Seiten-ID: `CmsPageLinkBuilder` erzeugt je Seite den Platzhalter der Route
+  `frontend.cms.page.full` (Parameter `id`, Pfad `/page/cms/{id}`, ganze Seite) und ersetzt alle in
+  **einem** `replace()` mit dem Host der Domain des Sales Channels in der Kontextsprache (wie
+  `ProductLinkBuilder`). Shopware legt für diese Route keine SEO-URL an; ein `seo_url`-Eintrag mit
+  `path_info = /page/cms/<id>` wird genutzt, sonst `<host>/page/cms/<id>`. Hochgeladene Dokumente:
+  `''`. Ohne Domain der Kontextsprache oder ohne Storefront-Bundle (`RouteNotFoundException`): `''`.
+  Hintergrund zu den Routen: `store-api-services.md` Abschnitt 9.
+- `languageId`, `language`: Sprache des Dokuments und Code ihres Gebietsschemas (`language.locale.code`,
+  z. B. `en-GB`), in einer Abfrage geladen.
+
+### Ergebnis
+
+```json
+{
+  "total": 1,
+  "items": [
+    {"title": "Versand", "url": "https://shop.example/page/cms/<id>", "heading": "Versand nach Österreich",
+     "text": "…", "languageId": "<hex>", "language": "de-DE", "score": 0.72, "fallback": false}
+  ],
+  "isEmpty": false
+}
+```
+
+- Reihenfolge nach Score absteigend; `score` auf zwei Nachkommastellen gerundet.
+- Ohne Treffer: `{"total": 0, "items": [], "isEmpty": true}`.
+
+### Fehler
+
+- Ungültige Argumente → Validator-Meldung, der Retriever wird nicht aufgerufen.
+- Jede Exception beim Lesen der Einstellungen oder im Retriever (auch fehlender Endpunkt,
+  Embedding-Fehler, falsche Vektorlänge) → `fromError('Content search failed')`, Log
+  `AiChat search_content failed` mit nur der Exception-Klasse. Fragetexte werden nie geloggt.

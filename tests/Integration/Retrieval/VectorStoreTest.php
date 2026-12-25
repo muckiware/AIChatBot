@@ -83,6 +83,9 @@ final class VectorStoreTest extends TestCase
         self::assertSame('Versand', $hits[0]->title);
         self::assertSame('/versand', $hits[0]->url);
         self::assertCount(6, $hits, 'Alle sechs Chunks des Scopes erreichen minScore 0.');
+        self::assertSame($this->languageId, $hits[0]->languageId, 'Die Sprache des Dokuments wird als Hex geliefert.');
+        self::assertSame('cms_page', $hits[0]->sourceType);
+        self::assertSame($this->documentA, $hits[0]->sourceKey, 'Der Quellschlüssel des Dokuments wird mitgeliefert.');
 
         $hitB = $this->store->search($this->salesChannelId, $this->languageId, $this->unit(4), 1, 0.5);
         self::assertCount(1, $hitB);

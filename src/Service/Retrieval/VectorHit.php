@@ -2,7 +2,10 @@
 
 namespace AiChat\Service\Retrieval;
 
-/** One retrieved chunk with its source document and similarity score. */
+/**
+ * One retrieved chunk with its source document and similarity score; languageId, sourceType and
+ * sourceKey are those of the document (ids hex).
+ */
 final readonly class VectorHit
 {
     public function __construct(
@@ -13,6 +16,9 @@ final readonly class VectorHit
         public string $heading,
         public string $content,
         public float $score,
+        public string $languageId,
+        public string $sourceType,
+        public string $sourceKey,
     ) {
     }
 }

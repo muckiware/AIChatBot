@@ -312,3 +312,31 @@ die Facetten beschreiben die gefilterte Treffermenge), zählt Familien über
 `CountAggregation('product.displayGroup')` und lädt Optionen wie 6.6 (eine Abfrage mit
 `group.filterable`). `get_categories` nutzt `category.repository` mit Wurzel-Pfadfilter und
 `active`/`visible` als DAL-Filter – in beiden Versionen gleich.
+
+## 9. Links zu CMS-Seiten und Gebietsschema einer Sprache (Task 3.6)
+
+**CMS-Routen im Storefront** (`Storefront\Controller\CmsController`, 6.6.10.32 und 6.7.17.0 gleich):
+
+| Route | Pfad | Parameter | Wirkung |
+|---|---|---|---|
+| `frontend.cms.page` | `/widgets/cms/{id}` | `id` (Standard `null`) | Nur das Layout ohne Seitenrahmen (`page/content/detail.html.twig`), für Modals/AJAX; `x-robots-tag: noindex` |
+| `frontend.cms.page.full` | `/page/cms/{id}` | `id` (Pflicht) | Ganze Seite mit Header/Footer (`page/content/index.html.twig`); `noindex` |
+| `frontend.cms.navigation.page` | `/widgets/cms/navigation/{navigationId}` | `navigationId` | Widget einer Kategorie |
+
+- Einen Parameter `pageId` gibt es bei keiner CMS-Route; ein unbekannter Parameter landet beim
+  Router als Query-String.
+- SEO-URL-Routen (`Storefront\Framework\Seo\SeoUrlRoute`) gibt es nur für Produkt
+  (`frontend.detail.page`), Kategorie (`frontend.navigation.page`) und Landingpage
+  (`frontend.landing.page`), in beiden Versionen. Für CMS-Seiten erzeugt Shopware **keine** SEO-URL.
+- `SeoUrlPlaceholderHandler::replace()` (6.6 und 6.7 gleich) sucht in `seo_url` per `path_info`
+  (`is_canonical = 1`, `is_deleted = 0`, Sprache **des Kontexts**, Sales Channel des Kontexts oder
+  `NULL`). Ein manuell angelegter Eintrag mit `path_info = /page/cms/<id>` wird also genutzt; sonst
+  bleibt der Pfad. Signatur in beiden Versionen: `generate($name, array $parameters = []): string`,
+  `replace(string $content, string $host, SalesChannelContext $context): string`.
+- Ohne Storefront-Bundle kennt der Router die Route nicht: `generate()` wirft
+  `Symfony\Component\Routing\Exception\RouteNotFoundException`.
+
+**Gebietsschema einer Sprache:** `LanguageDefinition` hat `FkField('locale_id', 'localeId')` und
+`ManyToOneAssociationField('locale', 'locale_id', LocaleDefinition::class)`; `LanguageEntity::getLocale():
+?LocaleEntity`, `LocaleEntity::getCode(): string` (z. B. `en-GB`) – in 6.6 und 6.7 gleich. Laden über
+`language.repository` mit `Criteria($ids)` und `addAssociation('locale')`.

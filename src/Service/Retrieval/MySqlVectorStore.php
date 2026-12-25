@@ -72,7 +72,8 @@ final readonly class MySqlVectorStore implements VectorStoreInterface
     private function fetchCandidates(string $salesChannelId, string $languageId): array
     {
         return $this->connection->fetchAllAssociative(
-            'SELECT d.id AS document_id, d.title, d.url, c.id AS chunk_id, c.heading, c.content, c.vector
+            'SELECT d.id AS document_id, d.title, d.url, d.language_id, d.source_type, d.source_key,
+                    c.id AS chunk_id, c.heading, c.content, c.vector
              FROM ai_chat_chunk c
              INNER JOIN ai_chat_document d ON d.id = c.document_id
              WHERE d.sales_channel_id = ? AND d.language_id = ? AND d.status = \'indexed\' AND c.vector IS NOT NULL',
@@ -99,6 +100,9 @@ final readonly class MySqlVectorStore implements VectorStoreInterface
             (string) ($row['heading'] ?? ''),
             (string) $row['content'],
             Cosine::similarity($vector, $queryVector),
+            bin2hex((string) $row['language_id']),
+            (string) $row['source_type'],
+            (string) $row['source_key'],
         );
     }
 
