@@ -102,6 +102,30 @@ final class GetCategoriesToolTest extends TestCase
         self::assertNotContains('Gasgrills', $names, 'Kategorie unter einer unsichtbaren Überkategorie (zwei Ebenen höher) fehlt wie in der Navigation.');
     }
 
+    public function testNachDemFilternVerdeckterZweigeWirdDieListeAufZehnAufgefuellt(): void
+    {
+        $hiddenParentId = Uuid::randomHex();
+        $children = [];
+        foreach (['01', '02'] as $number) {
+            $children[] = ['id' => Uuid::randomHex(), 'name' => 'Füllkategorie ' . $number];
+        }
+        $visible = [];
+        for ($i = 3; $i <= 12; ++$i) {
+            $id = Uuid::randomHex();
+            $visible[] = $id;
+            $children[] = ['id' => $id, 'name' => \sprintf('Füllkategorie %02d', $i)];
+        }
+        $this->repository('category.repository')->create([
+            ['id' => $hiddenParentId, 'parentId' => $this->categories['root'], 'name' => 'Verborgen', 'visible' => false, 'children' => \array_slice($children, 0, 2)],
+            ...array_map(fn (array $child): array => $child + ['parentId' => $this->categories['root']], \array_slice($children, 2)),
+        ], Context::createDefaultContext());
+
+        $data = $this->categories(['term' => 'Füllkategorie']);
+
+        self::assertSame(10, $data['total'], 'Zwei verdeckte Treffer entfallen, die übrigen zehn erreichbaren werden nachgeladen.');
+        self::assertSame($visible, array_column($data['items'], 'categoryId'), 'Nur erreichbare Kategorien, nach Name sortiert.');
+    }
+
     public function testKategorieVomTypLinkFehlt(): void
     {
         $names = array_column($this->categories(['term' => 'grill'])['items'], 'name');

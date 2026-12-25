@@ -31,6 +31,11 @@ final class GetCategoriesTool implements ToolInterface
         'additionalProperties' => false,
     ];
 
+    /** Candidates of the term search per query; hidden branches are filtered afterwards. */
+    private const TERM_BATCH_SIZE = 50;
+
+    private const TERM_MAX_BATCHES = 4;
+
     private readonly ToolArgumentValidator $validator;
 
     private readonly CategoryNavigationFilter $navigationFilter;
@@ -92,20 +97,47 @@ final class GetCategoriesTool implements ToolInterface
 
         $categories = [];
         $mapped = [];
-        foreach ($this->mappedCategories($term, $context) as $category) {
+        foreach ($this->navigationFilter->reachable($this->mappedCategories($term, $context), $context) as $category) {
             $categories[$category->getId()] = $category;
             $mapped[$category->getId()] = true;
         }
-        foreach ($this->search(CategoryCriteriaBuilder::byTerm($term, $context), $context) as $category) {
-            $categories[$category->getId()] ??= $category;
-        }
-        $categories = \array_slice($this->navigationFilter->reachable(array_values($categories), $context), 0, CategoryCriteriaBuilder::LIMIT);
+        $categories = \array_slice(array_values($categories), 0, CategoryCriteriaBuilder::LIMIT);
+        $categories = [...$categories, ...$this->reachableByTerm($term, $context, $mapped, CategoryCriteriaBuilder::LIMIT - \count($categories))];
         $parentNames = $this->parentNames($categories, $context);
 
         return array_map(
             static fn (CategoryEntity $category): array => self::item($category, isset($mapped[$category->getId()]), $parentNames),
             $categories
         );
+    }
+
+    /**
+     * Term matches in name order, loaded in batches until $needed reachable categories (hidden branches
+     * dropped, ids in $exclude skipped) are found or the candidates run out (at most TERM_MAX_BATCHES).
+     *
+     * @param array<string, true> $exclude
+     *
+     * @return list<CategoryEntity>
+     */
+    private function reachableByTerm(string $term, SalesChannelContext $context, array $exclude, int $needed): array
+    {
+        $found = [];
+        for ($batch = 0; $batch < self::TERM_MAX_BATCHES && \count($found) < $needed; ++$batch) {
+            $criteria = CategoryCriteriaBuilder::byTerm($term, $context);
+            $criteria->setLimit(self::TERM_BATCH_SIZE);
+            $criteria->setOffset($batch * self::TERM_BATCH_SIZE);
+            $candidates = $this->search($criteria, $context);
+            foreach ($this->navigationFilter->reachable($candidates, $context) as $category) {
+                if (!isset($exclude[$category->getId()])) {
+                    $found[$category->getId()] = $category;
+                }
+            }
+            if (\count($candidates) < self::TERM_BATCH_SIZE) {
+                break;
+            }
+        }
+
+        return \array_slice(array_values($found), 0, max(0, $needed));
     }
 
     /**

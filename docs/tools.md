@@ -231,7 +231,7 @@ Suche über `category.repository->search($criteria, $salesChannelContext->getCon
 | Aktiv und sichtbar | `EqualsFilter('active', true)`, `EqualsFilter('visible', true)` | `TreeBuildingNavigationRoute::buildTree()`, `NavigationLoader` (filtern nach dem Laden) |
 | Keine Weiterleitung | `EqualsAnyFilter('type', [CategoryDefinition::TYPE_PAGE, CategoryDefinition::TYPE_FOLDER])` – `TYPE_LINK` entfällt; Seiten und Ordner bleiben, weil ihnen Produkte zugeordnet sein können. Konstanten in 6.6 und 6.7 gleich (`page`, `link`, `folder`). | – |
 | Begriff | `ContainsFilter('name', $term)` – `name` ist ein `TranslatedField`; der DAL vergleicht `COALESCE` über die Sprachkette des Kontexts, in 6.6 und 6.7 gleich | – |
-| Sortierung, Limit | `FieldSorting('name')`, `limit 10` | – |
+| Sortierung, Limit | `FieldSorting('name')`, dann `FieldSorting('id')`; Zuordnung `limit 10`, Begriffssuche in Blöcken (siehe unten) | – |
 
 ### Verdeckte Vorfahren (`CategoryNavigationFilter`)
 
@@ -249,8 +249,9 @@ nach der Suche genauso:
 - Die Vorfahren aller gefundenen Kategorien werden in **einer** Abfrage (`Criteria($ids)`) geladen; ist
   einer nicht aktiv oder nicht sichtbar, entfällt die Kategorie (in jeder Tiefe). Gilt für die
   Begriffssuche und die Zuordnung.
-- Gefiltert wird nach dem Laden der höchstens 10 Treffer; entfallen welche, liefert das Werkzeug
-  entsprechend weniger als 10 (kein Nachladen).
+- Die Begriffssuche lädt Kandidaten in Blöcken zu 50 (`offset`, sortiert nach `name`, dann `id`),
+  filtert jeden Block und lädt nach, bis 10 erreichbare Treffer (abzüglich der zugeordneten) stehen
+  oder keine Kandidaten mehr kommen; höchstens 4 Blöcke (200 Kandidaten). Danach Kürzung auf 10.
 
 ### Zuordnung `categoryMapping`
 

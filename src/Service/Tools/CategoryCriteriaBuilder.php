@@ -26,7 +26,8 @@ final class CategoryCriteriaBuilder
         $criteria = self::base($context);
         // "name" is a TranslatedField: the DAL compares COALESCE over the context's language chain.
         $criteria->addFilter(new ContainsFilter('name', $term));
-        $criteria->addSorting(new FieldSorting('name', FieldSorting::ASCENDING));
+        // Id as tie-breaker keeps batches (offset) stable for equal names.
+        $criteria->addSorting(new FieldSorting('name', FieldSorting::ASCENDING), new FieldSorting('id', FieldSorting::ASCENDING));
 
         return $criteria;
     }
