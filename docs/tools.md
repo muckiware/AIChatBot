@@ -33,7 +33,8 @@ Reihenfolge von `properties`.
 | `type: array` | JSON-Liste (`array_is_list`); ein JSON-Objekt ist kein Array. Elemente werden nur geprüft, wenn `items.type` gesetzt ist. |
 | `enum` | typgenauer Vergleich; bei `integer` wird `5.0` vorher zu `5` |
 | `minimum` / `maximum` | inklusive Grenzen, nur für Zahlen |
-| andere Typen (`object`, …) und Schlüssel (`pattern`, `minLength`, …) | werden nicht geprüft |
+| `minLength` | nur für Strings: Zeichen (`mb_strlen`) **nach `trim`**, damit ein Wert aus nur Leerraum als leer gilt → `Argument "x" must be at least 1 characters long.` (Abweichung von JSON Schema, das Leerraum mitzählt) |
+| andere Typen (`object`, …) und Schlüssel (`pattern`, `maxLength`, …) | werden nicht geprüft |
 
 Weitere Regeln:
 
@@ -398,7 +399,7 @@ mit Quelle (Design-Entscheidungen D5, D7).
 
 | Argument | Typ | Bedeutung |
 |---|---|---|
-| `query` | string, **Pflicht** | Frage des Kunden oder umformulierte Suchfrage |
+| `query` | string, **Pflicht**, `minLength: 1` | Frage des Kunden oder umformulierte Suchfrage. Nach `trim` leer → `Argument "query" must be at least 1 characters long.`, der Retriever (und damit der Embedding-Endpunkt) wird nicht aufgerufen. |
 
 ### Einstellungen (System-Konfiguration je Sales Channel)
 

@@ -4,7 +4,7 @@ namespace AiChat\Service\Tools;
 
 /**
  * Checks tool arguments from the model against a small JSON-Schema subset
- * (required, type, items.type, enum, minimum, maximum). Unknown arguments are ignored.
+ * (required, type, items.type, enum, minimum, maximum, minLength). Unknown arguments are ignored.
  * Error messages are short English sentences for the model and never contain the given value.
  */
 final class ToolArgumentValidator
@@ -55,7 +55,24 @@ final class ToolArgumentValidator
             $value = (int) $value;
         }
 
-        return self::validateEnum($name, $definition, $value) ?? self::validateRange($name, $definition, $value);
+        return self::validateEnum($name, $definition, $value)
+            ?? self::validateRange($name, $definition, $value)
+            ?? self::validateMinLength($name, $definition, $value);
+    }
+
+    /**
+     * Counts characters (mb_strlen) after trim, so a value of only whitespace counts as empty.
+     *
+     * @param array<array-key, mixed> $definition
+     */
+    private static function validateMinLength(string $name, array $definition, mixed $value): ?string
+    {
+        $minLength = $definition['minLength'] ?? null;
+        if (!\is_string($value) || !\is_int($minLength) || mb_strlen(trim($value)) >= $minLength) {
+            return null;
+        }
+
+        return \sprintf('Argument "%s" must be at least %d characters long.', $name, $minLength);
     }
 
     private static function matchesType(string $type, mixed $value): bool

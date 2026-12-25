@@ -20,7 +20,7 @@ final class SearchContentTool implements ToolInterface
     private const PARAMETERS = [
         'type' => 'object',
         'properties' => [
-            'query' => ['type' => 'string', 'description' => 'The customer question, or a rephrased search question.'],
+            'query' => ['type' => 'string', 'minLength' => 1, 'description' => 'The customer question, or a rephrased search question.'],
         ],
         'required' => ['query'],
         'additionalProperties' => false,

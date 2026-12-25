@@ -167,6 +167,42 @@ final class ToolArgumentValidatorTest extends TestCase
         self::assertSame('Argument "maxPrice" must be >= 0.', $error);
     }
 
+    #[DataProvider('zuKurzeStrings')]
+    public function testMinLengthZaehltZeichenNachTrim(string $value): void
+    {
+        $schema = ['properties' => ['query' => ['type' => 'string', 'minLength' => 2]]];
+
+        $error = $this->validator->validate($schema, ['query' => $value]);
+
+        self::assertSame('Argument "query" must be at least 2 characters long.', $error, 'Leerraum am Rand zählt nicht mit; die Meldung enthält nicht den Wert.');
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function zuKurzeStrings(): iterable
+    {
+        yield 'leer' => [''];
+        yield 'nur Leerzeichen' => ['   '];
+        yield 'Tab und Zeilenumbruch' => ["\t\n"];
+        yield 'ein Zeichen mit Leerraum' => ["  x \n"];
+    }
+
+    public function testMinLengthZaehltMultibyteZeichenEinzeln(): void
+    {
+        $schema = ['properties' => ['query' => ['type' => 'string', 'minLength' => 2]]];
+
+        self::assertNull($this->validator->validate($schema, ['query' => ' äö ']), 'Zwei Umlaute sind zwei Zeichen, nicht vier Bytes.');
+        self::assertNotNull($this->validator->validate($schema, ['query' => 'ä']));
+    }
+
+    public function testMinLengthGiltNurFuerStrings(): void
+    {
+        $schema = ['properties' => ['tags' => ['type' => 'array', 'minLength' => 1], 'limit' => ['minLength' => 1]]];
+
+        self::assertNull($this->validator->validate($schema, ['tags' => [], 'limit' => 5]));
+    }
+
     public function testFehlermeldungEnthaeltNichtDenUebergebenenWert(): void
     {
         $error = $this->validator->validate(self::schema(), ['query' => 'geheim', 'sort' => 'geheime-frage']);

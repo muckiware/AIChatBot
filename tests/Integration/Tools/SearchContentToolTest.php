@@ -130,6 +130,21 @@ final class SearchContentToolTest extends TestCase
         self::assertSame([], $result->data);
     }
 
+    public function testLeereOderNurLeerraumFrageRuftDenRetrieverNichtAuf(): void
+    {
+        $retriever = $this->createMock(ContentRetrieverInterface::class);
+        $retriever->expects(self::never())->method('retrieve');
+        $tool = $this->createTool($retriever);
+
+        foreach (['', '   ', "\t\n "] as $query) {
+            $result = $tool->execute(['query' => $query], $this->salesChannelContext);
+
+            self::assertSame('Argument "query" must be at least 1 characters long.', $result->error, 'Leere Frage wird vor dem Endpunkt abgewiesen.');
+            self::assertSame([], $result->data);
+        }
+        self::assertSame([], $this->logger->records, 'Eine abgewiesene Frage ist kein Fehler fürs Log.');
+    }
+
     public function testFehlerImRetrieverWirdZuAllgemeinerMeldungUndLogtNurDieKlasse(): void
     {
         $retriever = $this->createStub(ContentRetrieverInterface::class);
@@ -168,6 +183,7 @@ final class SearchContentToolTest extends TestCase
         self::assertSame(['query'], array_keys($properties));
         self::assertIsArray($properties['query']);
         self::assertSame('string', $properties['query']['type']);
+        self::assertSame(1, $properties['query']['minLength']);
     }
 
     private function createTool(ContentRetrieverInterface $retriever): SearchContentTool
