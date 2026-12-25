@@ -16,7 +16,7 @@ final class SearchProductsTool implements ToolInterface
 
     public const DEFAULT_LIMIT = 8;
 
-    private const ID_ARGUMENTS = ['category_ids', 'properties'];
+    private const ID_ARGUMENTS = ['category_ids', 'properties', 'manufacturer_ids'];
 
     private const PARAMETERS = [
         'type' => 'object',
@@ -24,6 +24,7 @@ final class SearchProductsTool implements ToolInterface
             'term' => ['type' => 'string', 'description' => 'Search term from the customer question, e.g. a product name or kind of product.'],
             'category_ids' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Optional category ids (32-char hex). Matches products in any of them, including subcategories.'],
             'properties' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Optional property option ids (32-char hex). Options of one property group are OR-combined, different groups AND-combined.'],
+            'manufacturer_ids' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Optional manufacturer ids (32-char hex). Matches products of any of them.'],
             'price_min' => ['type' => 'number', 'minimum' => 0, 'description' => 'Optional minimum price in the shop currency.'],
             'price_max' => ['type' => 'number', 'minimum' => 0, 'description' => 'Optional maximum price in the shop currency.'],
             'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 20, 'description' => 'Maximum number of products to return, default 8.'],

@@ -22,6 +22,7 @@ use Shopware\Core\Framework\DataAbstractionLayer\Search\Criteria;
 use Shopware\Core\Framework\Test\TestCaseBase\KernelTestBehaviour;
 use Shopware\Core\Framework\Uuid\Uuid;
 use Shopware\Core\System\SalesChannel\Context\AbstractSalesChannelContextFactory;
+use Shopware\Core\System\SalesChannel\Context\SalesChannelContextFactory;
 use Shopware\Core\System\SalesChannel\Entity\SalesChannelRepository;
 use Shopware\Core\System\SalesChannel\SalesChannelContext;
 
@@ -58,6 +59,9 @@ final class SearchProductsToolTest extends TestCase
     /** @var list<string> */
     private array $groupIds = [];
 
+    /** @var array<string, string> manufacturer key => id */
+    private array $manufacturers = [];
+
     private SalesChannelContext $salesChannelContext;
 
     private SearchProductsTool $tool;
@@ -87,6 +91,10 @@ final class SearchProductsToolTest extends TestCase
         );
         $this->repository('property_group.repository')->delete(
             array_map(static fn (string $id): array => ['id' => $id], $this->groupIds),
+            $context
+        );
+        $this->repository('product_manufacturer.repository')->delete(
+            array_map(static fn (string $id): array => ['id' => $id], array_values($this->manufacturers)),
             $context
         );
         $this->repository('category.repository')->delete([['id' => $this->categoryId]], $context);
@@ -200,6 +208,34 @@ final class SearchProductsToolTest extends TestCase
         self::assertSame(['AICHAT-1'], array_keys($this->itemsByFamily($data)), 'dunkel UND Brasilien trifft nur Familie 1.');
     }
 
+    public function testHerstellerFilterLiefertNurProdukteDiesesHerstellers(): void
+    {
+        $data = $this->search(['term' => 'Kaffee', 'manufacturer_ids' => [$this->manufacturers['roastery']]]);
+
+        self::assertSame(['AICHAT-1', 'AICHAT-2'], array_keys($this->itemsByFamily($data)), 'Nur die Familien der Rösterei.');
+    }
+
+    public function testMehrereHerstellerSindOderVerknuepft(): void
+    {
+        $data = $this->search(['term' => 'Kaffee', 'manufacturer_ids' => [$this->manufacturers['roastery'], strtoupper($this->manufacturers['estate'])]]);
+
+        self::assertSame(3, $data['total'], 'Rösterei ODER Plantage trifft alle drei Familien (IDs auch in Großbuchstaben).');
+    }
+
+    public function testUngueltigeHerstellerIdIstEinFehlerOhneRepositoryAufruf(): void
+    {
+        $repository = $this->createMock(SalesChannelRepository::class);
+        $repository->expects(self::never())->method('search');
+
+        $result = $this->createTool($repository)->execute(
+            ['term' => 'Kaffee', 'manufacturer_ids' => [$this->manufacturers['roastery'], 'geheim']],
+            $this->salesChannelContext
+        );
+
+        self::assertSame('Argument "manufacturer_ids" must contain only valid ids.', $result->error);
+        self::assertStringNotContainsString('geheim', (string) $result->error);
+    }
+
     public function testUnbekannteEigenschaftLiefertKeinenTreffer(): void
     {
         $data = $this->search(['term' => 'Kaffee', 'properties' => [Uuid::randomHex()]]);
@@ -231,7 +267,7 @@ final class SearchProductsToolTest extends TestCase
         self::assertNotSame('', $this->tool->description());
         $parameters = $this->tool->parameters();
         self::assertSame(['term'], $parameters['required']);
-        self::assertSame(['term', 'category_ids', 'properties', 'price_min', 'price_max', 'limit'], array_keys((array) $parameters['properties']));
+        self::assertSame(['term', 'category_ids', 'properties', 'manufacturer_ids', 'price_min', 'price_max', 'limit'],array_keys((array) $parameters['properties']));
     }
 
     /**
@@ -329,13 +365,18 @@ final class SearchProductsToolTest extends TestCase
         ];
         $search = ProductVisibilityDefinition::VISIBILITY_ALL;
         $link = ProductVisibilityDefinition::VISIBILITY_LINK;
+        $this->manufacturers = ['roastery' => Uuid::randomHex(), 'estate' => Uuid::randomHex()];
+        $this->repository('product_manufacturer.repository')->create([
+            ['id' => $this->manufacturers['roastery'], 'name' => 'AiChat Rösterei'],
+            ['id' => $this->manufacturers['estate'], 'name' => 'AiChat Plantage'],
+        ], Context::createDefaultContext());
 
         $this->repository('product.repository')->create([
-            $this->product('coffee1', 'AICHAT-1', 'Kaffee Crema', 25.0, $search, ['dark', 'brazil']),
-            $this->product('coffee2', 'AICHAT-2', 'Kaffee Espresso', 45.0, $search, ['light', 'brazil'], [['id' => $this->childCategoryId]]),
-            $this->product('coffee3', 'AICHAT-3', 'Kaffee Bohnen Premium', 80.0, $search, ['dark', 'colombia']),
+            $this->product('coffee1', 'AICHAT-1', 'Kaffee Crema', 25.0, $search, ['dark', 'brazil'], [], 'roastery'),
+            $this->product('coffee2', 'AICHAT-2', 'Kaffee Espresso', 45.0, $search, ['light', 'brazil'], [['id' => $this->childCategoryId]], 'roastery'),
+            $this->product('coffee3', 'AICHAT-3', 'Kaffee Bohnen Premium', 80.0, $search, ['dark', 'colombia'], [], 'estate'),
             $this->product('tea', 'AICHAT-4', 'Grüner Tee', 10.0, $search, []),
-            $this->product('linkOnly', 'AICHAT-5', 'Kaffee Geheimsorte', 30.0, $link, []),
+            $this->product('linkOnly', 'AICHAT-5', 'Kaffee Geheimsorte', 30.0, $link, [], [], 'roastery'),
         ], Context::createDefaultContext());
 
         $this->repository('product.repository')->create([[
@@ -352,9 +393,10 @@ final class SearchProductsToolTest extends TestCase
      *
      * @return array<string, mixed>
      */
-    private function product(string $key, string $number, string $name, float $gross, int $visibility, array $options, array $categories = []): array
+    private function product(string $key, string $number, string $name, float $gross, int $visibility, array $options, array $categories = [], ?string $manufacturer = null): array
     {
         return [
+            'manufacturerId' => $manufacturer === null ? null : $this->manufacturers[$manufacturer],
             'id' => $this->products[$key],
             'productNumber' => $number,
             'stock' => 10,

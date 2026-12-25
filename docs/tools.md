@@ -68,11 +68,13 @@ Klassen: `SearchProductsTool` (Werkzeug), `ProductSearchCriteriaBuilder` (Criter
 | `term` | string, **Pflicht** | Suchbegriff aus der Kundenfrage |
 | `category_ids` | array<string> | Kategorie-IDs (hex), ODER-verknüpft, inkl. Unterkategorien |
 | `properties` | array<string> | Options-IDs (hex); innerhalb einer Eigenschaftsgruppe ODER, zwischen Gruppen UND |
+| `manufacturer_ids` | array<string> | Hersteller-IDs (hex), ODER-verknüpft (z. B. aus `get_facets`) |
 | `price_min`, `price_max` | number ≥ 0 | Preisgrenzen in der Währung des Kontexts (inklusive) |
 | `limit` | integer 1–20 | Anzahl Items, Standard 8 |
 
 IDs werden zusätzlich auf gültiges Hex-UUID-Format geprüft
-(`Argument "category_ids" must contain only valid ids.`, ohne Wert).
+(`Argument "category_ids" must contain only valid ids.`, ohne Wert; ebenso `properties` und
+`manufacturer_ids`).
 
 ### Umsetzung (gleich in 6.6 und 6.7)
 
@@ -88,6 +90,7 @@ was das Modell übergeben hat; dazu kommen immer zwei Shop-Regeln:
 | `limit` | `setLimit()`, `TOTAL_COUNT_MODE_EXACT` |
 | `category_ids` | `EqualsAnyFilter('categoriesRo.id', $ids)` – wie das Listing; `categoriesRo` enthält auch die Elternkategorien der Zuordnung |
 | `properties` | Wie `PropertyListingFilterHandler`: Optionen per SQL nach `property_group_id` gruppiert; je Gruppe `OrFilter([EqualsAnyFilter('optionIds'), EqualsAnyFilter('propertyIds')])`, Gruppen per `AndFilter`. Unbekannte IDs bilden eine eigene Gruppe und führen damit zu keinem Treffer (sie heben den Filter nicht auf). |
+| `manufacturer_ids` | `EqualsAnyFilter('manufacturerId', $ids)` – wie `ManufacturerListingFilterHandler`; `manufacturerId` ist in 6.6 und 6.7 ein vererbtes `FkField`, Varianten erben den Hersteller des Elternteils |
 | `price_min`/`price_max` | `RangeFilter('cheapestPrice', ['gte' => …, 'lte' => …])` – wie der Storefront-Preisfilter, berücksichtigt Regelpreise und Varianten |
 
 ### Ergebnis

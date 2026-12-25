@@ -45,7 +45,18 @@ final class ProductSearchCriteriaBuilder
         if ($term !== '') {
             $criteria->setTerm($term);
         }
+        $this->addArgumentFilters($criteria, $arguments);
 
+        return $criteria;
+    }
+
+    /**
+     * Only the filters the model passed.
+     *
+     * @param array<array-key, mixed> $arguments
+     */
+    private function addArgumentFilters(Criteria $criteria, array $arguments): void
+    {
         $categoryIds = self::ids($arguments, 'category_ids');
         if ($categoryIds !== []) {
             $criteria->addFilter(new EqualsAnyFilter('categoriesRo.id', $categoryIds));
@@ -56,12 +67,15 @@ final class ProductSearchCriteriaBuilder
             $criteria->addFilter($this->propertyFilter($optionIds));
         }
 
+        $manufacturerIds = self::ids($arguments, 'manufacturer_ids');
+        if ($manufacturerIds !== []) {
+            $criteria->addFilter(new EqualsAnyFilter('manufacturerId', $manufacturerIds));
+        }
+
         $range = self::priceRange($arguments);
         if ($range !== []) {
             $criteria->addFilter(new RangeFilter('cheapestPrice', $range));
         }
-
-        return $criteria;
     }
 
     /**
