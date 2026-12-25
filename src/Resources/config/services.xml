@@ -78,6 +78,16 @@
 
         <service id="AiChat\Service\Retrieval\ContentRetrieverInterface" alias="AiChat\Service\Retrieval\PluginContentRetriever"/>
 
+        <!--
+            LLM client (Task 4.1): Symfony's http_client service, the same one the embedding client gets by
+            autowiring HttpClientInterface; the agent (Task 4.3) uses it through LlmClientInterface.
+        -->
+        <service id="AiChat\Service\Llm\OpenAiCompatibleLlmClient">
+            <argument key="$httpClient" type="service" id="http_client"/>
+        </service>
+
+        <service id="AiChat\Service\Llm\LlmClientInterface" alias="AiChat\Service\Llm\OpenAiCompatibleLlmClient"/>
+
         <service id="AiChat\Service\Index\DocumentIngestor">
             <argument key="$projectDir">%kernel.project_dir%</argument>
         </service>
