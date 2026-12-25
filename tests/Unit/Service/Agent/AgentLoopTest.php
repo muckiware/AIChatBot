@@ -421,6 +421,22 @@ final class AgentLoopTest extends TestCase
         self::assertSame(AgentErrorCode::PROVIDER_UNAVAILABLE_DE, $this->sink->events[0]->data['message']);
     }
 
+    public function testRateLimitHatEigenenCodeUndMeldungAufDeutschUndEnglisch(): void
+    {
+        self::assertSame('RATE_LIMIT', AgentErrorCode::RateLimit->value, 'Der Code für das Rate-Limit lautet RATE_LIMIT.');
+        self::assertSame(
+            AgentErrorCode::RATE_LIMIT_DE,
+            AgentErrorCode::RateLimit->message(new CustomerLanguage('de-DE', 'Deutsch')),
+            'Deutsche Meldung für de-DE.'
+        );
+        self::assertSame(
+            AgentErrorCode::RATE_LIMIT_EN,
+            AgentErrorCode::RateLimit->message(new CustomerLanguage('en-GB', 'English')),
+            'Englische Meldung für en-GB.'
+        );
+        self::assertNotSame(AgentErrorCode::RATE_LIMIT_DE, AgentErrorCode::RATE_LIMIT_EN, 'Die beiden Meldungen unterscheiden sich.');
+    }
+
     public function testDasLogEnthaeltKeineFrageUndKeineAntwort(): void
     {
         $client = new ScriptedLlmClient([

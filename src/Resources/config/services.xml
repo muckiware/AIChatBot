@@ -94,6 +94,12 @@
         -->
         <service id="AiChat\Service\Agent\AgentClockInterface" alias="AiChat\Service\Agent\SystemAgentClock"/>
 
+        <!--
+            Rate limit and daily budget (Task 4.4): RateLimiter and BudgetGuard come from the prototype and are
+            autowired with Doctrine\DBAL\Connection (like DocumentWriter), the clock alias above and the logger;
+            the limit keeps its default of 10 requests per window.
+        -->
+
         <service id="AiChat\Service\Agent\CustomerLanguageResolver">
             <argument key="$languageRepository" type="service" id="language.repository"/>
         </service>
