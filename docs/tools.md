@@ -209,8 +209,11 @@ Andere Argumente (z. B. `properties`) werden nicht an die Criteria weitergegeben
 ## `get_categories`
 
 Klassen: `GetCategoriesTool` (Werkzeug), `CategoryCriteriaBuilder` (Basisfilter),
-`CategoryMapping` (Zuordnung parsen und treffen). Dienst in `services.xml` mit `category.repository`
-als `$categoryRepository`.
+`CategoryNavigationFilter` (verdeckte Vorfahren), `CategoryMapping` (Zuordnung parsen und treffen).
+Dienst in `services.xml` mit `category.repository` als `$categoryRepository`.
+
+**Entschieden (Task 3.5):** Das Werkzeug liefert nur Kategorien, die der Kunde in der Shop-Navigation
+tatsächlich erreicht.
 
 ### Schema
 
@@ -226,8 +229,28 @@ Suche über `category.repository->search($criteria, $salesChannelContext->getCon
 |---|---|---|
 | Im Sales Channel erreichbar | `OrFilter`: je Wurzel (Navigation, Footer, Service, soweit gesetzt) `EqualsFilter('id', $root)` oder `ContainsFilter('path', '\|<root>\|')` | `CategoryListRoute`, `NavigationRoute::validate()` |
 | Aktiv und sichtbar | `EqualsFilter('active', true)`, `EqualsFilter('visible', true)` | `TreeBuildingNavigationRoute::buildTree()`, `NavigationLoader` (filtern nach dem Laden) |
+| Keine Weiterleitung | `EqualsAnyFilter('type', [CategoryDefinition::TYPE_PAGE, CategoryDefinition::TYPE_FOLDER])` – `TYPE_LINK` entfällt; Seiten und Ordner bleiben, weil ihnen Produkte zugeordnet sein können. Konstanten in 6.6 und 6.7 gleich (`page`, `link`, `folder`). | – |
 | Begriff | `ContainsFilter('name', $term)` – `name` ist ein `TranslatedField`; der DAL vergleicht `COALESCE` über die Sprachkette des Kontexts, in 6.6 und 6.7 gleich | – |
 | Sortierung, Limit | `FieldSorting('name')`, `limit 10` | – |
+
+### Verdeckte Vorfahren (`CategoryNavigationFilter`)
+
+Die Storefront-Navigation baut den Baum ab der Wurzel des Sales Channels und blendet Kinder aus, die
+nicht aktiv oder nicht sichtbar sind (`NavigationLoader::getTree()`, filtert in PHP mit
+`getActive() && getVisible()`); damit ist der ganze Zweig darunter unerreichbar. Das Werkzeug macht es
+nach der Suche genauso:
+
+- `path` (`TreePathField`) enthält die IDs der Vorfahren, von der obersten Wurzel bis zum direkten
+  Elternteil: `|<wurzel>|<…>|<eltern>|` (Hex klein, ohne die Kategorie selbst; `NULL` bei Wurzeln).
+  Gepflegt vom `TreeUpdater`, in 6.6 und 6.7 gleich; nicht vererbt (`category` ist nicht
+  `isInheritanceAware`).
+- Geprüft werden nur die Vorfahren **unterhalb** der (tiefsten) Wurzel des Sales Channels aus `path`;
+  die Wurzel selbst und alles darüber gehören nicht zum sichtbaren Baum (wie im Storefront).
+- Die Vorfahren aller gefundenen Kategorien werden in **einer** Abfrage (`Criteria($ids)`) geladen; ist
+  einer nicht aktiv oder nicht sichtbar, entfällt die Kategorie (in jeder Tiefe). Gilt für die
+  Begriffssuche und die Zuordnung.
+- Gefiltert wird nach dem Laden der höchstens 10 Treffer; entfallen welche, liefert das Werkzeug
+  entsprechend weniger als 10 (kein Nachladen).
 
 ### Zuordnung `categoryMapping`
 
@@ -238,7 +261,8 @@ System-Konfiguration `AiChat.config.categoryMapping` je Sales Channel, JSON-Obje
   (`mb_stripos` in beide Richtungen); der kürzere der beiden muss mindestens
   `CategoryMapping::MIN_MATCH_LENGTH` = 3 Zeichen haben („gr“ trifft „Grills“ nicht).
 - IDs der passenden Einträge (in Konfigurationsreihenfolge) werden mit denselben Basisfiltern per
-  `EqualsAnyFilter('id', …)` geladen; ungültige, unbekannte oder nicht erreichbare IDs entfallen still.
+  `EqualsAnyFilter('id', …)` geladen und wie die Suche auf verdeckte Vorfahren geprüft; ungültige,
+  unbekannte oder nicht erreichbare IDs (auch Weiterleitungen) entfallen still.
 - Diese stehen zuerst mit `mapped: true`, danach die Begriffssuche ohne Dubletten; höchstens 10.
 - Leerer Wert: keine Einträge. Kein JSON, kein Objekt: keine Einträge, Log-Warnung
   `AiChat categoryMapping partly ignored` mit Hinweis (bei kaputtem JSON zusätzlich `JsonException`).

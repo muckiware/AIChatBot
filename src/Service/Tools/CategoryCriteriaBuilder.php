@@ -2,6 +2,7 @@
 
 namespace AiChat\Service\Tools;
 
+use Shopware\Core\Content\Category\CategoryDefinition;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Criteria;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\ContainsFilter;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\EqualsAnyFilter;
@@ -13,7 +14,8 @@ use Shopware\Core\System\SalesChannel\SalesChannelContext;
 /**
  * Criteria for get_categories on category.repository, with the base rules of the storefront (6.6 and 6.7):
  * only categories below the sales channel's navigation, footer or service root (like CategoryListRoute /
- * NavigationRoute::validate) that are active and visible (like TreeBuildingNavigationRoute / NavigationLoader).
+ * NavigationRoute::validate) that are active and visible (like TreeBuildingNavigationRoute / NavigationLoader)
+ * and of type page or folder. Hidden ancestors are checked afterwards by CategoryNavigationFilter.
  */
 final class CategoryCriteriaBuilder
 {
@@ -40,24 +42,39 @@ final class CategoryCriteriaBuilder
         return $criteria;
     }
 
-    private static function base(SalesChannelContext $context): Criteria
+    /**
+     * Navigation, footer and service root of the sales channel, as far as set.
+     *
+     * @return list<string>
+     */
+    public static function rootIds(SalesChannelContext $context): array
     {
         $salesChannel = $context->getSalesChannel();
-        $rootIds = array_values(array_filter([
+
+        return array_values(array_filter([
             $salesChannel->getNavigationCategoryId(),
             $salesChannel->getFooterCategoryId(),
             $salesChannel->getServiceCategoryId(),
         ]));
+    }
 
+    private static function base(SalesChannelContext $context): Criteria
+    {
         $inSalesChannel = [];
-        foreach ($rootIds as $rootId) {
+        foreach (self::rootIds($context) as $rootId) {
             $inSalesChannel[] = new EqualsFilter('id', $rootId);
             $inSalesChannel[] = new ContainsFilter('path', '|' . $rootId . '|');
         }
 
         $criteria = new Criteria();
         $criteria->setLimit(self::LIMIT);
-        $criteria->addFilter(new EqualsFilter('active', true), new EqualsFilter('visible', true), new OrFilter($inSalesChannel));
+        $criteria->addFilter(
+            new EqualsFilter('active', true),
+            new EqualsFilter('visible', true),
+            new OrFilter($inSalesChannel),
+            // Links only redirect; pages and folders can have products assigned.
+            new EqualsAnyFilter('type', [CategoryDefinition::TYPE_PAGE, CategoryDefinition::TYPE_FOLDER]),
+        );
 
         return $criteria;
     }

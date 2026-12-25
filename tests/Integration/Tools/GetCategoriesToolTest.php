@@ -4,12 +4,14 @@ namespace AiChat\Tests\Integration\Tools;
 
 use AiChat\Service\Tools\CategoryCriteriaBuilder;
 use AiChat\Service\Tools\CategoryMapping;
+use AiChat\Service\Tools\CategoryNavigationFilter;
 use AiChat\Service\Tools\GetCategoriesTool;
 use AiChat\Service\Tools\ToolResult;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Shopware\Core\Content\Category\CategoryDefinition;
 use Shopware\Core\Defaults;
 use Shopware\Core\Framework\Api\Util\AccessKeyHelper;
 use Shopware\Core\Framework\Context;
@@ -28,6 +30,7 @@ use Shopware\Core\System\SystemConfig\SystemConfigService;
 #[CoversClass(GetCategoriesTool::class)]
 #[CoversClass(CategoryCriteriaBuilder::class)]
 #[CoversClass(CategoryMapping::class)]
+#[CoversClass(CategoryNavigationFilter::class)]
 final class GetCategoriesToolTest extends TestCase
 {
     use KernelTestBehaviour;
@@ -90,6 +93,27 @@ final class GetCategoriesToolTest extends TestCase
         self::assertNotContains('Grillzubehör', $names, 'Inaktive Kategorie fehlt.');
         self::assertNotContains('Grillkurse', $names, 'Unsichtbare Kategorie fehlt.');
         self::assertNotContains('Fremdgrill', $names, 'Kategorie eines anderen Sales Channels fehlt.');
+    }
+
+    public function testSichtbareKategorieUnterUnsichtbarerUeberkategorieFehlt(): void
+    {
+        $names = array_column($this->categories(['term' => 'grill'])['items'], 'name');
+
+        self::assertNotContains('Gasgrills', $names, 'Kategorie unter einer unsichtbaren Überkategorie (zwei Ebenen höher) fehlt wie in der Navigation.');
+    }
+
+    public function testKategorieVomTypLinkFehlt(): void
+    {
+        $names = array_column($this->categories(['term' => 'grill'])['items'], 'name');
+
+        self::assertNotContains('Grill-Angebote', $names, 'Eine Weiterleitung (Typ link) ist keine erreichbare Produktkategorie.');
+    }
+
+    public function testOrdnerKategorieBleibt(): void
+    {
+        $names = array_column($this->categories(['term' => 'Themenwelt'])['items'], 'name');
+
+        self::assertSame(['Themenwelt'], $names, 'Eine Kategorie vom Typ folder bleibt erhalten.');
     }
 
     public function testZugeordneteKategorieStehtZuerst(): void
@@ -196,10 +220,13 @@ final class GetCategoriesToolTest extends TestCase
         return new GetCategoriesTool($repository, $this->systemConfig, new NullLogger());
     }
 
-    /** Own navigation root with reachable, inactive and invisible children; a second root stands for another sales channel. */
+    /**
+     * Own navigation root with reachable, inactive and invisible children, a category two levels below an
+     * invisible ancestor, a link and a folder; a second root stands for another sales channel.
+     */
     private function createCategories(): void
     {
-        foreach (['root', 'grills', 'charcoal', 'inactive', 'hidden', 'foreignRoot', 'foreign'] as $key) {
+        foreach (['root', 'grills', 'charcoal', 'inactive', 'hidden', 'archive', 'season', 'gas', 'link', 'folder', 'foreignRoot', 'foreign'] as $key) {
             $this->categories[$key] = Uuid::randomHex();
         }
 
@@ -210,6 +237,13 @@ final class GetCategoriesToolTest extends TestCase
                 ]],
                 ['id' => $this->categories['inactive'], 'name' => 'Grillzubehör', 'active' => false],
                 ['id' => $this->categories['hidden'], 'name' => 'Grillkurse', 'visible' => false],
+                ['id' => $this->categories['archive'], 'name' => 'Archiv', 'visible' => false, 'children' => [
+                    ['id' => $this->categories['season'], 'name' => 'Saison', 'children' => [
+                        ['id' => $this->categories['gas'], 'name' => 'Gasgrills'],
+                    ]],
+                ]],
+                ['id' => $this->categories['link'], 'name' => 'Grill-Angebote', 'type' => CategoryDefinition::TYPE_LINK, 'linkType' => CategoryDefinition::LINK_TYPE_EXTERNAL, 'externalLink' => 'https://aichat-link.example'],
+                ['id' => $this->categories['folder'], 'name' => 'Themenwelt', 'type' => CategoryDefinition::TYPE_FOLDER],
             ]],
             ['id' => $this->categories['foreignRoot'], 'name' => 'AiChat fremde Wurzel', 'children' => [
                 ['id' => $this->categories['foreign'], 'name' => 'Fremdgrill'],

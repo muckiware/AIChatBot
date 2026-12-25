@@ -12,8 +12,9 @@ use Shopware\Core\System\SalesChannel\SalesChannelContext;
 use Shopware\Core\System\SystemConfig\SystemConfigService;
 
 /**
- * Agent tool "get_categories": categories of the sales channel matching a term; categories of the
- * shop owner's mapping (AiChat.config.categoryMapping) first and marked as mapped.
+ * Agent tool "get_categories": categories of the sales channel matching a term that the customer can
+ * reach in the shop navigation; categories of the shop owner's mapping (AiChat.config.categoryMapping)
+ * first and marked as mapped.
  */
 final class GetCategoriesTool implements ToolInterface
 {
@@ -32,12 +33,15 @@ final class GetCategoriesTool implements ToolInterface
 
     private readonly ToolArgumentValidator $validator;
 
+    private readonly CategoryNavigationFilter $navigationFilter;
+
     public function __construct(
         private readonly EntityRepository $categoryRepository,
         private readonly SystemConfigService $systemConfig,
         private readonly LoggerInterface $logger,
     ) {
         $this->validator = new ToolArgumentValidator();
+        $this->navigationFilter = new CategoryNavigationFilter($categoryRepository);
     }
 
     public function name(): string
@@ -95,7 +99,7 @@ final class GetCategoriesTool implements ToolInterface
         foreach ($this->search(CategoryCriteriaBuilder::byTerm($term, $context), $context) as $category) {
             $categories[$category->getId()] ??= $category;
         }
-        $categories = \array_slice(array_values($categories), 0, CategoryCriteriaBuilder::LIMIT);
+        $categories = \array_slice($this->navigationFilter->reachable(array_values($categories), $context), 0, CategoryCriteriaBuilder::LIMIT);
         $parentNames = $this->parentNames($categories, $context);
 
         return array_map(
