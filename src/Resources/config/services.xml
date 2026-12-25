@@ -88,6 +88,12 @@
 
         <service id="AiChat\Service\Llm\LlmClientInterface" alias="AiChat\Service\Llm\OpenAiCompatibleLlmClient"/>
 
+        <!--
+            Agent loop (Task 4.3): AgentLoop is autowired with the wall clock; the ToolExecutor is created
+            per dialogue turn with the SalesChannelContext and therefore has no alias.
+        -->
+        <service id="AiChat\Service\Agent\AgentClockInterface" alias="AiChat\Service\Agent\SystemAgentClock"/>
+
         <service id="AiChat\Service\Agent\CustomerLanguageResolver">
             <argument key="$languageRepository" type="service" id="language.repository"/>
         </service>
