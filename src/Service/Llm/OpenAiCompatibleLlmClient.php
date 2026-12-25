@@ -9,6 +9,8 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 /**
  * Calls POST {baseUrl}/chat/completions with "stream": true and assembles the server-sent events
  * into text (passed on fragment by fragment), tool calls and token usage.
+ * An endpoint that ignores "stream" and answers with Content-Type application/json is rejected with an
+ * LlmException (HTTP status, no body); a stream without Content-Type header is accepted.
  */
 final readonly class OpenAiCompatibleLlmClient implements LlmClientInterface
 {
@@ -31,6 +33,11 @@ final readonly class OpenAiCompatibleLlmClient implements LlmClientInterface
         try {
             $response = $this->httpClient->request('POST', rtrim($config->baseUrl, '/') . '/chat/completions', $options);
             $statusCode = $response->getStatusCode();
+            if ($statusCode < 400 && $this->isJson($response)) {
+                $response->cancel();
+
+                throw LlmException::notStreamed($statusCode);
+            }
             if ($statusCode < 400) {
                 return $response;
             }
@@ -40,6 +47,14 @@ final readonly class OpenAiCompatibleLlmClient implements LlmClientInterface
         }
 
         throw LlmException::httpError($statusCode, $this->snippet($body, $config->apiKey));
+    }
+
+    /** An endpoint that ignores "stream" answers application/json; a response without Content-Type is read as a stream. */
+    private function isJson(ResponseInterface $response): bool
+    {
+        $contentType = $response->getHeaders(false)['content-type'][0] ?? '';
+
+        return str_starts_with(strtolower(trim($contentType)), 'application/json');
     }
 
     /** @param callable(string): void $onToken */

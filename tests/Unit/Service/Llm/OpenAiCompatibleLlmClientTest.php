@@ -277,6 +277,29 @@ final class OpenAiCompatibleLlmClientTest extends TestCase
         self::assertStringNotContainsString(str_repeat('x', 201), $exception->getMessage());
     }
 
+    public function testJsonAntwortStattStromErgibtLlmExceptionMitStatusOhneSchluessel(): void
+    {
+        $body = json_encode(['choices' => [['message' => ['role' => 'assistant', 'content' => 'Antwort ' . self::API_KEY]]]]);
+        $response = new MockResponse((string) $body, ['http_code' => 200, 'response_headers' => ['content-type' => 'application/json; charset=utf-8']]);
+
+        $exception = $this->runExpectingException($response);
+
+        self::assertSame(200, $exception->getStatusCode());
+        self::assertStringContainsString('HTTP 200', $exception->getMessage());
+        self::assertStringNotContainsString(self::API_KEY, $exception->getMessage(), 'Der Schlüssel taucht nie in der Meldung auf.');
+        self::assertStringNotContainsString('Antwort', $exception->getMessage(), 'Der Antworttext (Modellausgabe) steht nicht in der Meldung.');
+        self::assertSame([], $this->tokens);
+    }
+
+    public function testStromOhneContentTypeBleibtErlaubt(): void
+    {
+        $body = 'data: ' . json_encode(self::delta(['content' => 'Hi'])) . "\n\ndata: [DONE]\n\n";
+
+        $result = $this->callClient(new MockResponse([$body]));
+
+        self::assertSame('Hi', $result->content);
+    }
+
     public function testTransportfehlerErgibtStatus0OhneSchluessel(): void
     {
         $response = new MockResponse('', ['error' => 'Could not resolve host with ' . self::API_KEY]);
