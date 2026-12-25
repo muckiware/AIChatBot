@@ -51,9 +51,13 @@ Weitere Regeln:
 - Meldungen enthalten **nie den übergebenen Wert** (er kann Fragetext des Kunden enthalten).
 - Ungültige Argumente: Der Agent ruft `execute()` nicht auf, sondern gibt dem Modell
   `ToolResult::fromError($meldung)` zurück, damit es den Aufruf korrigieren kann.
-- Vorschlag (noch nicht entschieden): Fehler in `execute()` (Shopware-Exception o. Ä.) werden im Werkzeug zu einem `fromError()` mit
-  allgemeiner Meldung; Details nur ins Log, ohne Fragetext und ohne Zugangsdaten.
-  `search_products` macht es bereits so (siehe unten).
+- **Entschieden (Task 3.4, gilt für alle Werkzeuge):** Jede Exception in `execute()` wird im Werkzeug
+  zu `ToolResult::fromError(<kurze allgemeine englische Meldung>)`, z. B. `Product search failed`,
+  `Facet search failed`, `Category search failed`. Ins Log kommt nur die Exception-Klasse
+  (`['exception' => $e::class]`), nie Werte, Fragetext oder Zugangsdaten.
+- ID-Listen (`category_ids`, `properties`, `manufacturer_ids`) prüft `IdListArgumentValidator` auf
+  gültige Hex-IDs: `Argument "<name>" must contain only valid ids.` (ohne Wert), vor jedem
+  Repository-Aufruf.
 
 ## `search_products`
 
@@ -123,3 +127,145 @@ Domain oder ohne geladene Domains ist der Link `''` – kein Fehler. Ergebnis: k
 - Ungültige Argumente → `fromError(<Validator-Meldung>)`, das Repository wird nicht aufgerufen.
 - Jede Exception bei Criteria-Aufbau oder Suche → `fromError('Product search failed')`; Log-Eintrag
   `AiChat search_products failed` mit nur der Exception-Klasse im Kontext (keine Werte, kein Fragetext).
+
+## `get_facets`
+
+Klassen: `GetFacetsTool` (Werkzeug), `FacetAggregations` (Aggregationen und Auswertung der Zählung),
+`FacetLoader` (Namen nachladen, Facetten bauen), `Facet`/`FacetOption` (readonly DTOs). Dienste in
+`services.xml`: `sales_channel.product.repository` als `$productRepository`,
+`product_manufacturer.repository` und `property_group_option.repository` für den `FacetLoader`.
+
+Zweck: Bei einer vagen Frage („Ich suche einen Grill“) die einschränkbaren Merkmale der Treffermenge
+liefern, damit das Modell nachfragen kann. Alle Options-IDs sind an `search_products` übertragbar
+(`properties`, `manufacturer_ids`).
+
+### Schema
+
+| Argument | Typ | Bedeutung |
+|---|---|---|
+| `term` | string, **Pflicht** | Suchbegriff; nach `trim` leer = ganze Treffermenge des Sales Channels |
+| `category_ids` | array<string> | wie `search_products` |
+| `price_min`, `price_max` | number ≥ 0 | wie `search_products` |
+
+Andere Argumente (z. B. `properties`) werden nicht an die Criteria weitergegeben.
+
+### Umsetzung (gleich in 6.6 und 6.7)
+
+- Criteria aus `ProductSearchCriteriaBuilder::buildWithoutLimit()` – dieselben Basisregeln und Filter
+  wie `search_products` (Sichtbarkeit Suche, `displayGroup`-Gruppierung, Begriff, Kategorien, Preis),
+  eine Stelle für beide Werkzeuge.
+- `total`: `searchIds()` mit `limit 1` und `TOTAL_COUNT_MODE_EXACT` (zählt Familien, lädt keine
+  Entities). Bei `total = 0` endet das Werkzeug ohne Aggregation.
+- Danach `aggregate()` auf derselben Criteria (DAL-Aggregator ignoriert die Gruppierung, wendet aber
+  alle Filter einschließlich `displayGroup IS NOT NULL` an). Felder wie im Storefront-Listing:
+
+| Facette | Listing-Handler | Aggregation hier |
+|---|---|---|
+| Hersteller | `ManufacturerListingFilterHandler`: `EntityAggregation('manufacturer', 'product.manufacturerId', 'product_manufacturer')` | `TermsAggregation('manufacturer', 'product.manufacturerId')` + Namen über `product_manufacturer.repository` |
+| Eigenschaften | `PropertyListingFilterHandler`: `TermsAggregation('properties', 'product.properties.id')` und `TermsAggregation('options', 'product.options.id')` | dieselben beiden; Vereinigung der IDs wie `collectOptionIds()` |
+| Preis | `PriceListingFilterHandler`: `StatsAggregation('price', 'product.cheapestPrice', max, min)` | identisch; dasselbe Feld wie der Preisfilter |
+
+- **Zählung:** Das Listing zählt nicht. Hier hängt an jeder Terms-Aggregation eine
+  `CountAggregation('<name>-families', 'product.displayGroup')` (`COUNT(DISTINCT display_group)` je
+  Bucket) – also Produktfamilien, auch wenn Varianten oder (6.6) Elternteil und Variante dieselbe
+  `displayGroup` tragen. Steht eine Options-ID in `properties` und `options`, gilt die größere Zahl.
+- **Auswertung wie `PropertyListingFilterHandler::process`:** Optionen per ID mit Gruppe laden, nur
+  Gruppen mit `filterable = true`, nach Gruppe zusammenfassen. (6.6 filtert `group.filterable` an der
+  Options-Criteria, 6.7 lädt die Gruppen separat mit `filterable = true` – gleiche Wirkung; hier wie 6.6.)
+- Namen: `getTranslation('name')` (Kontextsprache mit Fallback).
+- 6.6: `VariantListingUpdater` setzt die `displayGroup` der Varianten nur, wenn das Elternteil mit
+  geschrieben wird (Varianten-Generator, Indexer). Werden Varianten allein angelegt, bleibt ihre
+  `displayGroup` bis zur nächsten Indizierung `NULL`; sie fehlen dann in `search_products` und
+  `get_facets` gleichermaßen (Variantenoptionen erscheinen nicht). Die Tests legen Varianten deshalb
+  als `children` des Elternteils an.
+
+### Ergebnis
+
+```json
+{
+  "total": 3,
+  "facets": [
+    {"name": "manufacturer", "options": [{"id": "<hex>", "name": "Weber", "count": 2}]},
+    {"name": "Röstgrad", "options": [{"id": "<hex>", "name": "Mittel", "count": 3}]}
+  ],
+  "price": {"min": 19.99, "max": 89.0, "currency": "EUR"},
+  "isEmpty": false
+}
+```
+
+- Hersteller-Facette zuerst (fester Name `manufacturer`), dann Eigenschaftsgruppen nach Name.
+  Facetten ohne Optionen entfallen.
+- Optionen: `count` ≥ 1, absteigend nach `count`, dann nach Name; höchstens 10 je Facette.
+- `price`: Minimum/Maximum von `cheapestPrice` im Steuerstatus des Kontexts, auf zwei Stellen
+  gerundet; `currency` = ISO-Code der Kontextwährung; `null`, wenn kein Preis vorliegt.
+- Ohne Treffer: `{"total": 0, "facets": [], "price": null, "isEmpty": true}`.
+
+### Fehler
+
+- Ungültige Argumente → Validator-Meldung, kein Repository-Aufruf.
+- Jede Exception → `fromError('Facet search failed')`, Log `AiChat get_facets failed` mit nur der
+  Exception-Klasse.
+
+## `get_categories`
+
+Klassen: `GetCategoriesTool` (Werkzeug), `CategoryCriteriaBuilder` (Basisfilter),
+`CategoryMapping` (Zuordnung parsen und treffen). Dienst in `services.xml` mit `category.repository`
+als `$categoryRepository`.
+
+### Schema
+
+| Argument | Typ | Bedeutung |
+|---|---|---|
+| `term` | string, **Pflicht** | Begriff aus der Kundenfrage; nach `trim` leer → kein Treffer |
+
+### Basisfilter (wie das Storefront, 6.6 und 6.7)
+
+Suche über `category.repository->search($criteria, $salesChannelContext->getContext())`:
+
+| Regel | Criteria | Vorbild |
+|---|---|---|
+| Im Sales Channel erreichbar | `OrFilter`: je Wurzel (Navigation, Footer, Service, soweit gesetzt) `EqualsFilter('id', $root)` oder `ContainsFilter('path', '\|<root>\|')` | `CategoryListRoute`, `NavigationRoute::validate()` |
+| Aktiv und sichtbar | `EqualsFilter('active', true)`, `EqualsFilter('visible', true)` | `TreeBuildingNavigationRoute::buildTree()`, `NavigationLoader` (filtern nach dem Laden) |
+| Begriff | `ContainsFilter('name', $term)` – `name` ist ein `TranslatedField`; der DAL vergleicht `COALESCE` über die Sprachkette des Kontexts, in 6.6 und 6.7 gleich | – |
+| Sortierung, Limit | `FieldSorting('name')`, `limit 10` | – |
+
+### Zuordnung `categoryMapping`
+
+System-Konfiguration `AiChat.config.categoryMapping` je Sales Channel, JSON-Objekt
+`{"Grills": ["<hex>"], "Kaffee": ["<hex>", "<hex>"]}`.
+
+- Treffer: Schlüssel und Begriff (getrimmt, Groß-/Kleinschreibung egal) enthalten einander
+  (`mb_stripos` in beide Richtungen); der kürzere der beiden muss mindestens
+  `CategoryMapping::MIN_MATCH_LENGTH` = 3 Zeichen haben („gr“ trifft „Grills“ nicht).
+- IDs der passenden Einträge (in Konfigurationsreihenfolge) werden mit denselben Basisfiltern per
+  `EqualsAnyFilter('id', …)` geladen; ungültige, unbekannte oder nicht erreichbare IDs entfallen still.
+- Diese stehen zuerst mit `mapped: true`, danach die Begriffssuche ohne Dubletten; höchstens 10.
+- Leerer Wert: keine Einträge. Kein JSON, kein Objekt: keine Einträge, Log-Warnung
+  `AiChat categoryMapping partly ignored` mit Hinweis (bei kaputtem JSON zusätzlich `JsonException`).
+  Einzelne ungültige Bestandteile (Nicht-Liste, Nicht-String-ID, leerer Schlüssel) werden übersprungen.
+  Nie Werte im Log.
+
+### Ergebnis
+
+```json
+{
+  "total": 2,
+  "items": [
+    {"categoryId": "<hex>", "name": "Grills", "parentId": "<hex>", "parentName": "Katalog", "mapped": true},
+    {"categoryId": "<hex>", "name": "Holzkohle Grills", "parentId": "<hex>", "parentName": "Grills", "mapped": false}
+  ],
+  "isEmpty": false
+}
+```
+
+- `parentId` = `getParentId()`; `parentName` = übersetzter Name des Elternteils, per zweiter Abfrage
+  `Criteria($parentIds)` geladen. Die Assoziation `parent` hilft nicht: Der `EntityHydrator`
+  überspringt `ParentAssociationField` in 6.6 und 6.7, `getParent()` bleibt auch mit
+  `addAssociation('parent')` `null`. Ohne Elternteil jeweils `''`.
+- Ohne Treffer: `{"total": 0, "items": [], "isEmpty": true}`.
+
+### Fehler
+
+- Ungültige Argumente → Validator-Meldung, kein Repository-Aufruf.
+- Jede Exception → `fromError('Category search failed')`, Log `AiChat get_categories failed` mit nur
+  der Exception-Klasse.

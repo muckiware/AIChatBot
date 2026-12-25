@@ -5,7 +5,6 @@ namespace AiChat\Service\Tools;
 use Psr\Log\LoggerInterface;
 use Shopware\Core\Content\Product\SalesChannel\SalesChannelProductEntity;
 use Shopware\Core\Framework\DataAbstractionLayer\EntityCollection;
-use Shopware\Core\Framework\Uuid\Uuid;
 use Shopware\Core\System\SalesChannel\Entity\SalesChannelRepository;
 use Shopware\Core\System\SalesChannel\SalesChannelContext;
 
@@ -63,7 +62,8 @@ final class SearchProductsTool implements ToolInterface
 
     public function execute(array $arguments, SalesChannelContext $context): ToolResult
     {
-        $error = $this->validator->validate($this->parameters(), $arguments) ?? self::validateIds($arguments);
+        $error = $this->validator->validate($this->parameters(), $arguments)
+            ?? IdListArgumentValidator::validate($arguments, self::ID_ARGUMENTS);
         if ($error !== null) {
             return ToolResult::fromError($error);
         }
@@ -111,21 +111,5 @@ final class SearchProductsTool implements ToolInterface
                 $currency,
             );
         }, $products);
-    }
-
-    /**
-     * @param array<array-key, mixed> $arguments
-     */
-    private static function validateIds(array $arguments): ?string
-    {
-        foreach (self::ID_ARGUMENTS as $name) {
-            foreach ((array) ($arguments[$name] ?? []) as $id) {
-                if (!\is_string($id) || !Uuid::isValid(strtolower($id))) {
-                    return \sprintf('Argument "%s" must contain only valid ids.', $name);
-                }
-            }
-        }
-
-        return null;
     }
 }

@@ -244,3 +244,51 @@ und `searchIds(...)`: `IdSearchResult` – gleiche Signatur in beiden Versionen.
    `new NotFilter(NotFilter::CONNECTION_AND, [new EqualsFilter($field, $value)])` nutzen.
 8. `RequestParamHelper::get` prüft in 6.7 die Request-Attribute nur noch mit Deprecation-Hinweis
    (Entfall in 6.8) – im Plugin Parameter immer in `query`/`request` setzen, nie in `attributes`.
+
+## 8. Listing-Aggregationen und Kategorie-Basisfilter (Task 3.4)
+
+Nachgelesen in `Content/Product/SalesChannel/Listing/` und `Content/Category/` beider Versionen.
+
+**Gleich in 6.6 und 6.7**
+
+- Feldnamen der Filter-Aggregationen: `ManufacturerListingFilterHandler` →
+  `EntityAggregation('manufacturer', 'product.manufacturerId', 'product_manufacturer')`;
+  `PropertyListingFilterHandler` → `TermsAggregation('properties', 'product.properties.id')` und
+  `TermsAggregation('options', 'product.options.id')` (mit `property-whitelist` je in einer
+  `FilterAggregation` auf `…groupId`); `PriceListingFilterHandler` →
+  `StatsAggregation('price', 'product.cheapestPrice', max, min, sum: false, avg: false)`.
+- `AggregationListingProcessor::prepare()` hängt die Aggregationen an die Criteria; aktive Filter
+  kommen als **Post-Filter** dazu (wirken nicht auf Aggregationen). Mit `reduce-aggregations` wird
+  jede Aggregation in eine `FilterAggregation` mit den übrigen aktiven Filtern verpackt.
+- `ProductListingLoader::load()` ruft `resolveIds($clone)` (fügt `displayGroup`-Gruppierung und
+  -Filter an `$clone`) und danach `productRepository->aggregate($clone)`. Der `EntityAggregator`
+  setzt `resetGroupFields()` und `resetPostFilters()`, behält aber Filter, Begriff und den
+  `displayGroup`-Filter. Terms-Buckets zählen `COUNT(product.id)` – Zeilen, nicht Familien; das
+  Listing zeigt keine Zählung an.
+- Eigenschaften-Auswertung (`process()`): Options-IDs aus `properties` ∪ `options`, Optionen laden,
+  nur Gruppen mit `filterable = true`, nach Gruppe sortiert (`sortByPositions`, `sortByConfig`).
+- `manufacturerId`, `propertyIds`, `optionIds` sind vererbte Felder (`Inherited`), `displayGroup`
+  ist ein `StringField` (nicht vererbt). `CountAggregation` erzeugt `COUNT(DISTINCT …)`, als
+  verschachtelte Aggregation einer `TermsAggregation` je Bucket.
+- Kategorien: Erreichbar sind Kategorien unter Navigations-, Footer- oder Service-Wurzel
+  (`CategoryListRoute`: `EqualsFilter('id', $root)` oder `ContainsFilter('path', '|root|')`;
+  `NavigationRoute::validate()` mit derselben Pfadprüfung). Inaktive oder unsichtbare Kategorien
+  entfernt `TreeBuildingNavigationRoute::buildTree()` bzw. `NavigationLoader` **nach** dem Laden
+  (samt ihrer Unterbäume). `name` ist ein `TranslatedField`; Filter und Sortierung darauf nutzen
+  `COALESCE` über die Sprachkette (`EntityDefinitionQueryHelper::getTranslationFieldAccessor`).
+
+**Unterschiede**
+
+| Stelle | 6.6.10.32 | 6.7.17.0 |
+|---|---|---|
+| `PropertyListingFilterHandler::process()` | Optionen per `RepositoryIterator` (500er-Blöcke) mit Assoziation `group` und `EqualsFilter('group.filterable', true)`, dann `groupByPropertyGroups()` | Optionen in 1000er-Blöcken ohne Gruppe; Gruppen separat mit `EqualsFilter('filterable', true)` laden; `sortByConfig($localeCode)` |
+| `PriceListingFilterHandler` | `$request->get('min-price')` | `RequestParamHelper::get($request, 'min-price')` |
+| `ManufacturerListingFilterHandler` | `!empty($ids)` | `$ids !== []` (gleiche Wirkung) |
+| `ProductListingLoader::addGrouping()` | `NotFilter(AND, [EqualsFilter('displayGroup', null)])` | `NotEqualsFilter('displayGroup', null)` |
+| Kategorie-Ebenen der Navigation | `NavigationRoute` lädt selbst (`ContainsFilter('path')` + `RangeFilter('level')`) | ausgelagert in `DefaultCategoryLevelLoader::loadLevels()` (gleiche Filter, zusätzlich Zählung sichtbarer Kinder) |
+
+Folge für das Plugin: `get_facets` nutzt die Listing-Felder mit normalen Filtern (keine Post-Filter,
+die Facetten beschreiben die gefilterte Treffermenge), zählt Familien über
+`CountAggregation('product.displayGroup')` und lädt Optionen wie 6.6 (eine Abfrage mit
+`group.filterable`). `get_categories` nutzt `category.repository` mit Wurzel-Pfadfilter und
+`active`/`visible` als DAL-Filter – in beiden Versionen gleich.

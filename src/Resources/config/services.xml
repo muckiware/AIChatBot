@@ -49,6 +49,20 @@
             <argument key="$productRepository" type="service" id="sales_channel.product.repository"/>
         </service>
 
+        <!-- Agent tools (Task 3.4): facets via aggregations, categories via category.repository (6.6 and 6.7) -->
+        <service id="AiChat\Service\Tools\GetFacetsTool">
+            <argument key="$productRepository" type="service" id="sales_channel.product.repository"/>
+        </service>
+
+        <service id="AiChat\Service\Tools\FacetLoader">
+            <argument key="$manufacturerRepository" type="service" id="product_manufacturer.repository"/>
+            <argument key="$propertyGroupOptionRepository" type="service" id="property_group_option.repository"/>
+        </service>
+
+        <service id="AiChat\Service\Tools\GetCategoriesTool">
+            <argument key="$categoryRepository" type="service" id="category.repository"/>
+        </service>
+
         <service id="AiChat\Service\Index\DocumentIngestor">
             <argument key="$projectDir">%kernel.project_dir%</argument>
         </service>

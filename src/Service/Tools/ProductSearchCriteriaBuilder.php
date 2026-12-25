@@ -33,9 +33,22 @@ final class ProductSearchCriteriaBuilder
      */
     public function build(array $arguments, int $limit, SalesChannelContext $context): Criteria
     {
-        $criteria = new Criteria();
+        $criteria = $this->buildWithoutLimit($arguments, $context);
         $criteria->setLimit($limit);
         $criteria->setTotalCountMode(Criteria::TOTAL_COUNT_MODE_EXACT);
+
+        return $criteria;
+    }
+
+    /**
+     * The same rules and filters as build(), without limit and total count (used by get_facets for
+     * aggregations, so its counts match the hits of search_products).
+     *
+     * @param array<array-key, mixed> $arguments validated arguments with valid hex ids
+     */
+    public function buildWithoutLimit(array $arguments, SalesChannelContext $context): Criteria
+    {
+        $criteria = new Criteria();
         $criteria->addFilter(new ProductAvailableFilter($context->getSalesChannelId(), ProductVisibilityDefinition::VISIBILITY_SEARCH));
         // NotEqualsFilter only exists from 6.7 on; this form works in 6.6 and 6.7.
         $criteria->addFilter(new NotFilter(NotFilter::CONNECTION_AND, [new EqualsFilter('displayGroup', null)]));
