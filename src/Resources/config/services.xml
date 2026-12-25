@@ -88,6 +88,10 @@
 
         <service id="AiChat\Service\Llm\LlmClientInterface" alias="AiChat\Service\Llm\OpenAiCompatibleLlmClient"/>
 
+        <service id="AiChat\Service\Agent\CustomerLanguageResolver">
+            <argument key="$languageRepository" type="service" id="language.repository"/>
+        </service>
+
         <service id="AiChat\Service\Index\DocumentIngestor">
             <argument key="$projectDir">%kernel.project_dir%</argument>
         </service>
