@@ -1,0 +1,12 @@
+{% sw_extends '@Storefront/storefront/layout/footer/footer.html.twig' %}
+
+{#
+    Task 5.3: appends the chat widget container to the footer. A block "layout_footer" does not exist in
+    6.6 or 6.7; "layout_footer_inner_container" is the outermost block of this template in both versions
+    (6.7 renders it through ESI "frontend.footer", 6.6 from base.html.twig).
+#}
+{% block layout_footer_inner_container %}
+    {{ parent() }}
+
+    {% sw_include '@Storefront/storefront/layout/aichat/aichat.html.twig' %}
+{% endblock %}

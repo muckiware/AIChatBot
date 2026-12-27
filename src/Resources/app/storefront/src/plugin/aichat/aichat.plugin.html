@@ -1,0 +1,46 @@
+<!--
+    Window of the AI chat widget (Task 5.3). Static markup only: aichat.plugin.js fills every text
+    with textContent from the labels (Storefront snippets "aichat.*") and builds the messages with DOM
+    methods. data-aichat-ref marks the elements the script uses, data-aichat-label the text slots.
+-->
+<button type="button" class="aichat-toggle btn btn-primary" aria-expanded="false" aria-controls="aichat-window" data-aichat-ref="toggle">
+    <span data-aichat-label="open"></span>
+</button>
+
+<section class="aichat-window" id="aichat-window" role="dialog" aria-labelledby="aichat-title" hidden data-aichat-ref="window">
+    <header class="aichat-header">
+        <h2 class="aichat-title" id="aichat-title" data-aichat-label="title"></h2>
+        <button type="button" class="aichat-close btn" data-aichat-ref="close">
+            <span aria-hidden="true">&times;</span>
+            <span class="visually-hidden" data-aichat-label="close"></span>
+        </button>
+    </header>
+
+    <div class="aichat-consent" hidden data-aichat-ref="consent">
+        <p class="aichat-consent-text" data-aichat-label="consentText"></p>
+        <button type="button" class="btn btn-primary aichat-consent-button" data-aichat-ref="consentButton" data-aichat-label="consentButton"></button>
+    </div>
+
+    <div class="aichat-chat" hidden data-aichat-ref="chat">
+        <div class="aichat-messages" tabindex="0" data-aichat-ref="messages">
+            <p class="aichat-intro" data-aichat-label="intro"></p>
+        </div>
+
+        <div class="aichat-loading" hidden data-aichat-ref="loading">
+            <span class="aichat-loading-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+            <span class="aichat-loading-text" data-aichat-label="loading"></span>
+        </div>
+
+        <div class="visually-hidden" aria-live="polite" aria-atomic="true" data-aichat-ref="live"></div>
+
+        <form class="aichat-form" novalidate data-aichat-ref="form">
+            <label class="visually-hidden" for="aichat-input" data-aichat-label="inputLabel"></label>
+            <textarea class="form-control aichat-input" id="aichat-input" rows="2" maxlength="2000" aria-describedby="aichat-counter aichat-hint" data-aichat-ref="input"></textarea>
+            <div class="aichat-form-footer">
+                <span class="aichat-hint" id="aichat-hint" data-aichat-label="inputHint"></span>
+                <span class="aichat-counter" id="aichat-counter" data-aichat-ref="counter"></span>
+                <button type="submit" class="btn btn-primary aichat-send" data-aichat-ref="send" data-aichat-label="send"></button>
+            </div>
+        </form>
+    </div>
+</section>

@@ -15,3 +15,34 @@ Pruefskripte unter `spike/`, nur Python-Standardbibliothek, Ausfuehrung auf dem 
 `/usr/bin/python3` (die python.org-Version hat kein Zertifikatsbundle fuer DDEV).
 
 Konfiguration: `spike/.env` ausfuellen (gitignored, enthaelt den API-Key). Ergebnisse: `spike/results/`.
+
+## Tests
+
+PHP läuft im Web-Container des Shopware-Projekts (`ddev exec` funktioniert nicht, darum `docker exec`).
+
+**PHP, Unit-Tests:**
+
+```bash
+docker exec -w /var/www/html ddev-sw67-web bash -lc 'vendor/bin/phpunit --configuration=custom/static-plugins/AiChatPlugin/phpunit.xml.dist --testsuite Unit'
+```
+
+**PHP, Integrationstests** (installieren Shopware in einem Workspace, je Lauf etwa fünf Minuten; vom Plugin-Ordner auf dem Host, nicht gleichzeitig):
+
+```bash
+./tests/Integration/run-shopware.sh --shopware v6.7.17.0 --mysql 8.4
+./tests/Integration/run-shopware.sh --shopware v6.6.10.32 --mysql 8.0
+```
+
+**JavaScript (Storefront-Widget):** Die reine Logik des Widgets (Zerlegen des Ereignis-Stroms, Ereignisse zu Zustand, Textaufbereitung, Sitzungs-ID) liegt in Modulen ohne DOM unter `src/Resources/app/storefront/src/plugin/aichat/` und wird mit dem eingebauten Test-Runner von Node geprüft (Node 24 im Web-Container; das Storefront-Paket des Projekts deklariert Jest, installiert es aber nicht). Vom Plugin-Ordner im Container:
+
+```bash
+docker exec -w /var/www/html/custom/static-plugins/AiChatPlugin ddev-sw67-web bash -lc 'node --test "tests/Unit/Storefront/*.test.js"'
+```
+
+Der Glob steht in Anführungszeichen, damit Node ihn auflöst; ein Verzeichnis als Argument nimmt `node --test` nicht an. Die DOM-Teile des Widgets (`aichat.plugin.js`) werden nicht automatisch getestet.
+
+**Storefront-Build** (baut auch die Skripte der statischen Plugins und kompiliert das Theme):
+
+```bash
+docker exec -w /var/www/html ddev-sw67-web bash -lc 'bin/build-js.sh'
+```

@@ -1,0 +1,304 @@
+/*
+AI chat widget (Task 5.3)
+==================================================
+Floating button bottom right and chat window. Colors from the storefront theme variables
+($sw-color-brand-primary, $sw-text-color, $sw-background-color, $sw-border-color, $sw-color-danger);
+on small screens the window fills the width. No motion when the system asks for reduced motion.
+*/
+
+$aichat-z-index: 1030; // above the page, below the off-canvas and modals of the storefront
+$aichat-spacing: 1rem;
+$aichat-window-width: 380px;
+
+.aichat {
+    position: fixed;
+    right: $aichat-spacing;
+    bottom: $aichat-spacing;
+    z-index: $aichat-z-index;
+    color: $sw-text-color;
+
+    :focus-visible {
+        outline: 2px solid $sw-color-brand-primary;
+        outline-offset: 2px;
+    }
+}
+
+.aichat-toggle {
+    border-radius: 2rem;
+    padding: 0.6rem 1.4rem;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.aichat--open .aichat-toggle {
+    display: none;
+}
+
+.aichat-window {
+    display: flex;
+    flex-direction: column;
+    width: $aichat-window-width;
+    max-width: calc(100vw - 2 * #{$aichat-spacing});
+    height: 600px;
+    max-height: calc(100vh - 2 * #{$aichat-spacing});
+    background: $sw-background-color;
+    border: 1px solid $sw-border-color;
+    border-radius: 0.5rem;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+    overflow: hidden;
+    animation: aichat-appear 0.15s ease-out;
+
+    &[hidden] {
+        display: none;
+    }
+}
+
+.aichat-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem 0.5rem 0.5rem $aichat-spacing;
+    background: $sw-color-brand-primary;
+    color: color-contrast($sw-color-brand-primary);
+}
+
+.aichat-title {
+    margin: 0;
+    font-size: 1rem;
+    color: inherit;
+}
+
+.aichat-close {
+    color: inherit;
+    font-size: 1.5rem;
+    line-height: 1;
+    padding: 0.25rem 0.6rem;
+
+    &:hover,
+    &:focus-visible {
+        color: inherit;
+        outline-color: color-contrast($sw-color-brand-primary);
+    }
+}
+
+.aichat-consent {
+    padding: $aichat-spacing;
+
+    &[hidden] {
+        display: none;
+    }
+}
+
+.aichat-chat {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+
+    &[hidden] {
+        display: none;
+    }
+}
+
+.aichat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: $aichat-spacing;
+    overscroll-behavior: contain;
+}
+
+.aichat-intro {
+    color: rgba($sw-text-color, 0.75);
+    font-size: 0.875rem;
+}
+
+.aichat-message {
+    max-width: 90%;
+    margin-bottom: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.75rem;
+    overflow-wrap: anywhere;
+
+    p,
+    ul,
+    ol {
+        margin-bottom: 0.5rem;
+    }
+
+    > :last-child,
+    .aichat-text > :last-child {
+        margin-bottom: 0;
+    }
+}
+
+.aichat-message--user {
+    margin-left: auto;
+    background: $sw-color-brand-primary;
+    color: color-contrast($sw-color-brand-primary);
+    white-space: pre-wrap;
+}
+
+.aichat-message--assistant {
+    margin-right: auto;
+    background: mix($sw-border-color, $sw-background-color, 35%);
+}
+
+.aichat-products {
+    list-style: none;
+    margin: 0.5rem 0;
+    padding: 0;
+}
+
+.aichat-product {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem;
+    margin-bottom: 0.25rem;
+    background: $sw-background-color;
+    border: 1px solid $sw-border-color;
+    border-radius: 0.375rem;
+}
+
+.aichat-product-name {
+    font-weight: 600;
+}
+
+.aichat-product-price {
+    white-space: nowrap;
+    color: $sw-color-price;
+}
+
+.aichat-citations {
+    margin-top: 0.5rem;
+    font-size: 0.875rem;
+
+    ul {
+        padding-left: 1.1rem;
+    }
+}
+
+.aichat-citations-title {
+    margin-bottom: 0.25rem;
+    font-weight: 600;
+}
+
+.aichat-notice {
+    margin-top: 0.5rem;
+    font-size: 0.875rem;
+    font-style: italic;
+}
+
+.aichat-notice--error {
+    color: $sw-color-danger;
+    font-style: normal;
+}
+
+.aichat-loading {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0 $aichat-spacing 0.5rem;
+    font-size: 0.875rem;
+
+    &[hidden] {
+        display: none;
+    }
+}
+
+.aichat-loading-dots span {
+    display: inline-block;
+    width: 0.4rem;
+    height: 0.4rem;
+    margin-right: 0.15rem;
+    border-radius: 50%;
+    background: $sw-color-brand-primary;
+    animation: aichat-pulse 1s infinite ease-in-out;
+
+    &:nth-child(2) {
+        animation-delay: 0.15s;
+    }
+
+    &:nth-child(3) {
+        animation-delay: 0.3s;
+    }
+}
+
+.aichat-form {
+    padding: 0.5rem $aichat-spacing $aichat-spacing;
+    border-top: 1px solid $sw-border-color;
+}
+
+.aichat-input {
+    resize: none;
+}
+
+.aichat-form-footer {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+    font-size: 0.75rem;
+}
+
+.aichat-hint {
+    flex: 1;
+    color: rgba($sw-text-color, 0.75);
+}
+
+.aichat-counter {
+    white-space: nowrap;
+}
+
+.aichat-counter--limit {
+    color: $sw-color-danger;
+}
+
+@media (max-width: 575.98px) {
+    .aichat--open {
+        left: 0;
+        right: 0;
+        bottom: 0;
+    }
+
+    .aichat-window {
+        width: 100vw;
+        max-width: 100vw;
+        height: 85vh;
+        max-height: 85vh;
+        border-radius: 0.5rem 0.5rem 0 0;
+    }
+}
+
+@keyframes aichat-appear {
+    from {
+        opacity: 0;
+        transform: translateY(0.5rem);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes aichat-pulse {
+    0%,
+    100% {
+        opacity: 0.3;
+    }
+
+    50% {
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .aichat-window,
+    .aichat-loading-dots span {
+        animation: none;
+    }
+
+    .aichat-messages {
+        scroll-behavior: auto;
+    }
+}

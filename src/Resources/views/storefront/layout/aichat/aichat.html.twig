@@ -1,0 +1,40 @@
+{#
+    Container of the AI chat widget (Task 5.3), included at the end of the footer
+    (storefront/layout/footer/footer.html.twig of this plugin). Without an enabled and configured bot
+    for the sales channel the function returns null and nothing is rendered.
+#}
+{% block layout_aichat %}
+    {% set aichatOptions = aichat_widget_options(context ?? null) %}
+
+    {% if aichatOptions %}
+        {% set aichatOptions = aichatOptions|merge({
+            labels: {
+                open: 'aichat.open'|trans|striptags,
+                title: 'aichat.title'|trans|striptags,
+                close: 'aichat.close'|trans|striptags,
+                intro: 'aichat.intro'|trans|striptags,
+                consentText: 'aichat.consentText'|trans|striptags,
+                consentButton: 'aichat.consentButton'|trans|striptags,
+                inputLabel: 'aichat.inputLabel'|trans|striptags,
+                inputPlaceholder: 'aichat.inputPlaceholder'|trans|striptags,
+                inputHint: 'aichat.inputHint'|trans|striptags,
+                send: 'aichat.send'|trans|striptags,
+                loading: 'aichat.loading'|trans|striptags,
+                you: 'aichat.you'|trans|striptags,
+                assistant: 'aichat.assistant'|trans|striptags,
+                products: 'aichat.products'|trans|striptags,
+                citations: 'aichat.citations'|trans|striptags,
+                errorGeneric: 'aichat.errorGeneric'|trans|striptags,
+                statusTimeLimit: 'aichat.statusTimeLimit'|trans|striptags,
+                statusStepLimit: 'aichat.statusStepLimit'|trans|striptags,
+                statusNoResults: 'aichat.statusNoResults'|trans|striptags,
+            }
+        }) %}
+
+        {% block layout_aichat_container %}
+            <div class="aichat"
+                 data-aichat="true"
+                 data-aichat-options="{{ aichatOptions|json_encode|e('html_attr') }}"></div>
+        {% endblock %}
+    {% endif %}
+{% endblock %}

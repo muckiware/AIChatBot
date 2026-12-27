@@ -147,5 +147,20 @@
                  decoration-on-invalid="ignore">
             <argument type="service" id=".inner"/>
         </service>
+
+        <!--
+            Storefront widget (Task 5.3): options for storefront/layout/aichat/aichat.html.twig through the
+            Twig function aichat_widget_options(context). Plain Twig extension (tag twig.extension), so it
+            works in 6.6 and 6.7; the endpoint comes from the router (route "store-api.aichat").
+        -->
+        <service id="AiChat\Storefront\Widget\AiChatWidgetOptionsProvider">
+            <argument type="service" id="AiChat\Service\Settings\AiChatSettingsProvider"/>
+            <argument type="service" id="router"/>
+        </service>
+
+        <service id="AiChat\Storefront\Widget\AiChatTwigExtension">
+            <argument type="service" id="AiChat\Storefront\Widget\AiChatWidgetOptionsProvider"/>
+            <tag name="twig.extension"/>
+        </service>
     </services>
 </container>
