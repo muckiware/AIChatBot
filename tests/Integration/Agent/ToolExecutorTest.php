@@ -3,11 +3,13 @@
 namespace AiChat\Tests\Integration\Agent;
 
 use AiChat\Service\Agent\SystemAgentClock;
+use AiChat\Service\Agent\ToolCallRecord;
 use AiChat\Service\Agent\ToolExecutor;
 use AiChat\Service\Tools\GetCategoriesTool;
 use AiChat\Service\Tools\ToolInterface;
 use AiChat\Service\Tools\ToolResult;
 use AiChat\Tests\Integration\Tools\RecordingLogger;
+use AiChat\Tests\Unit\Service\Agent\ManualClock;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -29,6 +31,7 @@ use Shopware\Core\System\SystemConfig\SystemConfigService;
  */
 #[CoversClass(ToolExecutor::class)]
 #[CoversClass(SystemAgentClock::class)]
+#[CoversClass(ToolCallRecord::class)]
 final class ToolExecutorTest extends TestCase
 {
     use KernelTestBehaviour;
@@ -142,6 +145,66 @@ final class ToolExecutorTest extends TestCase
         self::assertSame('Category search failed', $result->error, 'Das Werkzeug fängt eigene Fehler und meldet sie selbst.');
         self::assertSame('error', $this->logger->records[0]['context']['outcome'] ?? null);
         self::assertStringNotContainsString(self::SECRET_TERM, serialize($this->logger->records));
+    }
+
+    public function testJederAufrufWirdMitNameArgumentenTrefferzahlDauerUndStatusAufgezeichnet(): void
+    {
+        $recorder = new RecordingToolCallRecorder();
+        $clock = new ManualClock(100.0);
+        $executor = new ToolExecutor($this->salesChannelContext, $this->logger, $clock, $recorder);
+        $tool = $this->categoriesTool($this->repository('category.repository'));
+
+        $executor->execute($tool, ['term' => self::SECRET_TERM]);
+        $executor->execute($tool, ['term' => 'Gibt es nicht ' . Uuid::randomHex()]);
+        $executor->execute($tool, ['term' => 5]);
+
+        self::assertSame([
+            ['get_categories', ['term' => self::SECRET_TERM], 1, 0, 'ok'],
+            ['get_categories', ['term' => $recorder->records[1]->arguments['term'] ?? null], 0, 0, 'empty'],
+            ['get_categories', ['term' => 5], null, 0, 'invalid'],
+        ], array_map(static fn (ToolCallRecord $record): array => [
+            $record->tool, $record->arguments, $record->resultCount, $record->durationMs, $record->status,
+        ], $recorder->records), 'Je Aufruf ein Eintrag; ungültige Argumente ohne Trefferzahl.');
+    }
+
+    public function testExceptionWirdAlsStatusExceptionAufgezeichnet(): void
+    {
+        $recorder = new RecordingToolCallRecorder();
+        $repository = $this->createStub(EntityRepository::class);
+        $tool = new class implements ToolInterface {
+            public function name(): string
+            {
+                return 'exploding_tool';
+            }
+
+            public function description(): string
+            {
+                return 'Always fails.';
+            }
+
+            public function parameters(): array
+            {
+                return ['type' => 'object', 'properties' => []];
+            }
+
+            public function execute(array $arguments, SalesChannelContext $context): ToolResult
+            {
+                throw new \LogicException('Kaputt');
+            }
+        };
+
+        (new ToolExecutor($this->salesChannelContext, $this->logger, new SystemAgentClock(), $recorder))->execute($tool, []);
+        (new ToolExecutor($this->salesChannelContext, $this->logger, new SystemAgentClock(), $recorder))->execute($this->failingCategoriesTool($repository), ['term' => 'x']);
+
+        self::assertSame(['exception', 'error'], array_map(static fn (ToolCallRecord $record): string => $record->status, $recorder->records));
+        self::assertSame([null, null], array_map(static fn (ToolCallRecord $record): ?int => $record->resultCount, $recorder->records), 'Fehler haben keine Trefferzahl.');
+    }
+
+    private function failingCategoriesTool(EntityRepository&\PHPUnit\Framework\MockObject\Stub $repository): GetCategoriesTool
+    {
+        $repository->method('search')->willThrowException(new \RuntimeException('SQL'));
+
+        return $this->categoriesTool($repository);
     }
 
     private function executor(): ToolExecutor

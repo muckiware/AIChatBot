@@ -212,6 +212,45 @@ final class ChatLoggerTest extends TestCase
         self::assertSame([200, 42], [(int) $row['prompt_tokens'], (int) $row['completion_tokens']], 'Ein zweiter Aufruf addiert weiter.');
     }
 
+    public function testRecentTurnsLiefertDieLetztenZuegeMitInhaltAeltesterZuerst(): void
+    {
+        $this->salesChannels->setConfig(self::LOG_MESSAGES, true, $this->salesChannelId);
+        $sessionId = $this->logger->startSession($this->salesChannelId, 'widget-' . Uuid::randomHex(), null);
+        $otherSessionId = $this->logger->startSession($this->salesChannelId, 'widget-' . Uuid::randomHex(), null);
+        $this->logger->logMessage($otherSessionId, 'user', 'Fremde Frage', null);
+        for ($i = 1; $i <= 4; ++$i) {
+            $this->clock->advance(1.0);
+            $this->logger->logMessage($sessionId, 'user', 'Frage ' . $i, null);
+            $this->clock->advance(1.0);
+            $this->logger->logMessage($sessionId, 'tool', 'Werkzeug ' . $i, 'search_products');
+            $this->clock->advance(1.0);
+            $this->logger->logMessage($sessionId, 'assistant', 'Antwort ' . $i, null);
+        }
+        $this->clock->advance(1.0);
+        $this->logger->logMessage($sessionId, 'user', '   ', null);
+
+        $turns = $this->logger->recentTurns($sessionId, 6);
+
+        self::assertSame([
+            ['role' => 'user', 'text' => 'Frage 2'],
+            ['role' => 'assistant', 'text' => 'Antwort 2'],
+            ['role' => 'user', 'text' => 'Frage 3'],
+            ['role' => 'assistant', 'text' => 'Antwort 3'],
+            ['role' => 'user', 'text' => 'Frage 4'],
+            ['role' => 'assistant', 'text' => 'Antwort 4'],
+        ], $turns, 'Die letzten sechs Nachrichten von Kunde und Assistent mit Inhalt, älteste zuerst; keine Werkzeug- oder fremden Nachrichten.');
+        self::assertSame([['role' => 'assistant', 'text' => 'Antwort 4']], $this->logger->recentTurns($sessionId, 1), 'Das Limit gilt.');
+    }
+
+    public function testRecentTurnsIstOhneGespeichertenInhaltLeer(): void
+    {
+        $sessionId = $this->logger->startSession($this->salesChannelId, 'widget-' . Uuid::randomHex(), null);
+        $this->logger->logMessage($sessionId, 'user', 'Frage ohne Freigabe', null);
+        $this->logger->logMessage($sessionId, 'assistant', 'Antwort ohne Freigabe', null);
+
+        self::assertSame([], $this->logger->recentTurns($sessionId, 6), 'Ohne logMessages gibt es keinen Verlauf.');
+    }
+
     /** @return array<string, mixed> */
     private function session(string $id): array
     {

@@ -12,7 +12,8 @@ use Shopware\Core\System\SalesChannel\SalesChannelContext;
  * Runs tools in the sales channel context of one dialogue turn (created per turn): checks the
  * arguments with ToolArgumentValidator (the tool is not called on an error), then executes the tool.
  * Every exception becomes an error result. The log gets tool name, duration, hits or exception
- * class; never arguments, messages or answer texts.
+ * class; never arguments, messages or answer texts. Every call is also handed to the recorder
+ * (name, arguments, hits, duration, status), which decides itself what it stores.
  */
 final readonly class ToolExecutor implements ToolExecutorInterface
 {
@@ -24,6 +25,7 @@ final readonly class ToolExecutor implements ToolExecutorInterface
         private SalesChannelContext $context,
         private LoggerInterface $logger,
         private AgentClockInterface $clock = new SystemAgentClock(),
+        private ToolCallRecorder $recorder = new NullToolCallRecorder(),
     ) {
         $this->validator = new ToolArgumentValidator();
     }
@@ -35,6 +37,7 @@ final readonly class ToolExecutor implements ToolExecutorInterface
         $error = $this->validator->validate($tool->parameters(), $arguments);
         if ($error !== null) {
             $this->log($tool, $startedAt, ['outcome' => 'invalid_arguments']);
+            $this->record($tool, $arguments, $startedAt, ToolCallRecord::STATUS_INVALID);
 
             return ToolResult::fromError($error);
         }
@@ -43,11 +46,14 @@ final readonly class ToolExecutor implements ToolExecutorInterface
             $result = $tool->execute($arguments, $this->context);
         } catch (\Throwable $exception) {
             $this->logger->error('AiChat tool failed', $this->context($tool, $startedAt) + ['outcome' => 'exception', 'exception' => $exception::class]);
+            $this->record($tool, $arguments, $startedAt, ToolCallRecord::STATUS_EXCEPTION);
 
             return ToolResult::fromError(self::FAILED_MESSAGE);
         }
 
-        $this->log($tool, $startedAt, self::outcome($result));
+        $outcome = self::outcome($result);
+        $this->log($tool, $startedAt, $outcome);
+        $this->record($tool, $arguments, $startedAt, $outcome['outcome'], $outcome['hits'] ?? null);
 
         return $result;
     }
@@ -61,11 +67,24 @@ final readonly class ToolExecutor implements ToolExecutorInterface
     }
 
     /**
+     * @param array<array-key, mixed> $arguments
+     */
+    private function record(ToolInterface $tool, array $arguments, float $startedAt, string $status, ?int $hits = null): void
+    {
+        $this->recorder->record(new ToolCallRecord($tool->name(), $arguments, $hits, $this->durationMs($startedAt), $status));
+    }
+
+    /**
      * @return array{tool: string, durationMs: int}
      */
     private function context(ToolInterface $tool, float $startedAt): array
     {
-        return ['tool' => $tool->name(), 'durationMs' => (int) round(($this->clock->now() - $startedAt) * 1000)];
+        return ['tool' => $tool->name(), 'durationMs' => $this->durationMs($startedAt)];
+    }
+
+    private function durationMs(float $startedAt): int
+    {
+        return (int) round(($this->clock->now() - $startedAt) * 1000);
     }
 
     /**
@@ -74,10 +93,10 @@ final readonly class ToolExecutor implements ToolExecutorInterface
     private static function outcome(ToolResult $result): array
     {
         if ($result->error !== null) {
-            return ['outcome' => 'error'];
+            return ['outcome' => ToolCallRecord::STATUS_ERROR];
         }
 
-        return ['outcome' => $result->isEmpty ? 'empty' : 'ok', 'hits' => self::hits($result)];
+        return ['outcome' => $result->isEmpty ? ToolCallRecord::STATUS_EMPTY : ToolCallRecord::STATUS_OK, 'hits' => self::hits($result)];
     }
 
     /** "total" of the result, else the number of "items", else 0 or 1 by isEmpty. */

@@ -461,3 +461,20 @@ Die Felder stehen in `config.xml` (Karte „Index“); gelesen werden sie weiter
 - Jede Exception beim Lesen der Einstellungen oder im Retriever (auch fehlender Endpunkt,
   Embedding-Fehler, falsche Vektorlänge) → `fromError('Content search failed')`, Log
   `AiChat search_content failed` mit nur der Exception-Klasse. Fragetexte werden nie geloggt.
+
+## Wire-Contract der Route (Task 5.2)
+
+Die Werkzeuge erreicht der Browser nur über `POST /store-api/ai-chat` (Ablauf, Statuscodes und
+Registrierung in `docs/stream-route.md`):
+
+- Anfrage: `{"sessionId": "<UUID oder 32 Hex>", "message": "<1–2.000 Zeichen nach trim>"}` mit
+  `sw-access-key`.
+- Antwort: `text/event-stream`, je Ereignis `event: <typ>` und `data: <json>`, Leerzeile.
+- Ereignisse: `token {t}`, `products {items}` (aus `search_products`), `citations {items: [{title, url}]}`
+  (aus `search_content`), `done {status, text, toolCalls, usage: {promptTokens, completionTokens}, sessionId}`,
+  `error {code, message}` mit `INVALID_INPUT` (HTTP 400), `DISABLED`, `RATE_LIMIT`, `BUDGET_EXCEEDED`,
+  `PROVIDER_UNAVAILABLE`.
+- Werkzeuge des Agenten in fester Reihenfolge (`AgentToolList`): `search_products`, `get_categories`,
+  `get_facets`, `get_product`, `search_content`.
+- Jeder ausgeführte Aufruf steht in `ai_chat_tool_call` (Werkzeug, Trefferzahl, Dauer, Status
+  `ok`/`empty`/`error`/`invalid`/`exception`; Argumente nur mit `logMessages`).

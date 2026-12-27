@@ -1,0 +1,126 @@
+# Store-API-Route mit SSE (Task 5.2)
+
+`POST /store-api/ai-chat` ist der Aufruf des Storefront-Widgets: eine Kundenfrage, ein Dialogzug
+des Agenten, Antwort als Server-sent Events.
+
+## Anfrage
+
+Kopfzeilen wie bei jeder Store-API-Anfrage: `sw-access-key` (Pflicht), `Content-Type: application/json`,
+optional `sw-context-token` und `sw-language-id`.
+
+```json
+{"sessionId": "0f8fad5bd9cb469fa16570867728950e", "message": "Welche Grills habt ihr unter 300 €?"}
+```
+
+| Feld | Regel |
+|---|---|
+| `sessionId` | vom Widget erzeugt: UUID mit Bindestrichen oder 32 Zeichen Hex (Groß-/Kleinschreibung egal) |
+| `message` | Zeichenkette, nach `trim` 1 bis 2.000 Zeichen; die getrimmte Frage geht an den Agenten |
+
+Fehlt etwas oder ist es ungültig (auch: leerer Body, Werte anderen Typs): HTTP 400 mit genau einem
+`error`-Ereignis `INVALID_INPUT`. Ein Body, der kein gültiges JSON ist, wird bei
+`Content-Type: application/json` schon vom Core abgewiesen (`JsonRequestTransformerListener`,
+HTTP 400 als JSON-Fehler der Store-API, kein SSE).
+
+## Ablauf (`AiChat\Store\AiChatRoute::load`)
+
+1. Kundensprache über `CustomerLanguageResolver` (für die Meldungen der Fehler).
+2. Eingabe prüfen (`AiChatRequest::fromRequest`) → sonst `INVALID_INPUT`, 400.
+3. `AiChatSettings` des Sales Channels: `enabled` falsch oder kein gültiger Endpunkt → `DISABLED`.
+4. `RateLimiter::isAllowed(sessionId, clientIp)` → sonst `RATE_LIMIT`.
+5. `BudgetGuard::isExceeded(salesChannelId, dailyTokenBudget)` → sonst `BUDGET_EXCEEDED`.
+6. `ChatTurnRunner::start()`: `ChatLogger::startSession()`, dann `recentTurns(…, 6)` (vor dem Loggen
+   der neuen Frage, damit sie nicht doppelt im Verlauf steht), dann die Frage als `user`-Nachricht.
+7. `StreamedResponse`: im Callback `set_time_limit(0)`, dann `AgentLoop::run()`; jedes Ereignis geht
+   sofort als SSE hinaus.
+8. Nach dem Zug: Antworttext aus `done` als `assistant`-Nachricht (nur wenn Text da ist), `usage` aus
+   `done` über `ChatLogger::addUsage()`.
+
+Schritte 2–5 schreiben nichts ins Chat-Log (keine Sitzung, keine Nachricht).
+
+### Was der Agent bekommt (`AgentRequest`)
+
+| Feld | Quelle |
+|---|---|
+| `language` | `CustomerLanguageResolver::resolve($context)` |
+| `turns` | `ChatLogger::recentTurns()`: letzte sechs Nachrichten `user`/`assistant` mit gespeichertem Inhalt, älteste zuerst. Ohne `logMessages` leer (gewollt: kein Verlauf ohne Freigabe der Speicherung). |
+| `message` | getrimmte Frage |
+| `shopNotes` | `systemPrompt` der Einstellungen |
+| `llmConfig` | `llmBaseUrl`, `llmApiKey`, `llmModel`, `temperature`; `maxTokens` 0; `timeout` = `timeBudgetSeconds` + 10 |
+| `tools` | `AgentToolList`: `search_products`, `get_categories`, `get_facets`, `get_product`, `search_content` |
+| `limits` | `maxSteps`, `timeBudgetSeconds`, `tokenBudget` = Tagesbudget minus heute verbrauchte Token, mindestens 1; ohne Tagesbudget (0) `AgentLimits::DEFAULT_TOKEN_BUDGET` (200.000) |
+
+### Werkzeugaufrufe im Chat-Log
+
+`ToolExecutor` gibt jeden Aufruf an einen `ToolCallRecorder` (`ToolCallRecord`: Name, Argumente,
+Trefferzahl, Dauer in ms, Status). Für die Route bindet `ChatLogToolCallRecorder` ihn an Sitzung und
+Frage des Zugs (`ChatLogger::logToolCall(sessionId, messageId, …)`). Argumente speichert `ChatLogger`
+nur mit `logMessages`.
+
+| Status | Bedeutung | Trefferzahl |
+|---|---|---|
+| `ok` | Ergebnis mit Daten | `total`, sonst Anzahl `items` |
+| `empty` | Werkzeug fand nichts | 0 |
+| `error` | Werkzeug meldete einen Fehler (`ToolResult::fromError`) | – |
+| `invalid` | Argumente ungültig, Werkzeug nicht aufgerufen | – |
+| `exception` | Werkzeug warf eine Exception | – |
+
+Doppelte Aufrufe im selben Zug und `search_content` über dem Limit führt `ToolCallHandler` nicht
+aus; sie stehen darum nicht in `ai_chat_tool_call`.
+
+## Antwort
+
+Kopfzeilen: `Content-Type: text/event-stream; charset=utf-8`, `Cache-Control: no-cache`,
+`X-Accel-Buffering: no`. Je Ereignis:
+
+```
+event: token
+data: {"t":"Wir haben "}
+
+```
+
+Nach jedem Ereignis werden Ausgabepuffer und System-Puffer geleert (`ob_flush()`, `flush()`).
+
+| Ereignis | Daten | Wann |
+|---|---|---|
+| `token` | `{t}` | jedes Textstück des Modells |
+| `products` | `{items: [ProductCard…]}` | `search_products` mit Treffern |
+| `citations` | `{items: [{title, url}]}` | `search_content` mit Treffern |
+| `done` | `{status, text, toolCalls, usage: {promptTokens, completionTokens}, sessionId}` | Ende ohne Fehler; `status` `ok`, `step_limit`, `time_limit`, `no_results` |
+| `error` | `{code, message}` | Ende mit Fehler; `message` kurz auf Deutsch (Locale `de*`) oder Englisch |
+
+Jeder Strom endet mit genau einem `done` oder einem `error`.
+
+### Fehlercodes und Statuscodes
+
+| Code | HTTP | Herkunft |
+|---|---|---|
+| `INVALID_INPUT` | 400 | Route, vor allem anderen |
+| `DISABLED` | 200 | Route: `enabled` aus oder kein gültiger Endpunkt (`EndpointUrl`) |
+| `RATE_LIMIT` | 200 | Route: mehr als 10 Anfragen je Sitzung und IP in 60 s |
+| `BUDGET_EXCEEDED` | 200 | Route (Tagesbudget erreicht) oder Agent (Tokenbudget des Zugs verbraucht) |
+| `PROVIDER_UNAVAILABLE` | 200 | Agent: Modellaufruf gescheitert; Route: unerwarteter Fehler während des Zugs |
+
+Ohne oder mit falschem `sw-access-key` antwortet die Store-API selbst (JSON-Fehler, kein SSE).
+
+## Logs
+
+Ins PSR-Log kommen nur Ereigniscode (`AiChat request rejected`, `AiChat agent turn …`), Werkzeugname,
+Dauer, Treffer und Exception-Klassen; nie Frage, Antwort, Sitzungs-ID, IP oder Schlüssel.
+
+## Registrierung (6.6 und 6.7)
+
+- **Route:** `src/Resources/config/routes.xml`. `Shopware\Core\Framework\Bundle::configureRoutes()` lädt
+  `Resources/config/routes.{xml,php,yaml}` jedes aktiven Plugins (6.6 `Bundle.php:66-76`, 6.7
+  `:79-96`; aufgerufen aus `Kernel::configureRoutes()`); die Plugin-Klasse braucht dafür nichts.
+  6.7 meldet XML-Routen als veraltet (Entfernung 6.8, Hinweis „Migrate … to PHP format“), lädt sie aber.
+  `_routeScope` steht als Liste (`<list><string>store-api</string></list>`), weil der Core über die
+  Scopes iteriert (`RouteScopeListener`, `CoreSubscriber`).
+- **Kontext:** Der Controller ist ein öffentlicher Dienst mit Tag `controller.service_arguments`;
+  `SalesChannelContext` kommt über `SalesChannelContextValueResolver` aus dem Request (vom
+  `sw-access-key` aufgelöst), wie bei den Store-API-Routen des Cores.
+- **Streaming:** `StreamedResponse` (`SseWriter::response()`); der Callback läuft erst beim Senden.
+- **Test:** `LlmClientInterface` ist ein öffentlicher Alias, damit der Testkernel ihn vor dem ersten
+  Aufbau der Route durch einen Fake ersetzen kann (`AiChatRouteTest`, frischer Kernel je Testklasse).
+
+Ob der Strom im echten Storefront-Server Stück für Stück ankommt (Prüfpunkt S2), prüft Task 5.4.

@@ -14,7 +14,8 @@ use Shopware\Core\System\SystemConfig\SystemConfigService;
  * Message contents and tool arguments are only stored when AiChatPlugin.config.logMessages is enabled
  * for the sales channel of the session (acceptance criterion A7); role, tool name, result count,
  * duration and status are always stored. logMessage() returns the id of the message row, which
- * logToolCall() takes as message id. Nothing is written to a PSR logger. Times are UTC.
+ * logToolCall() takes as message id; recentTurns() reads the stored contents back for the next turn.
+ * Nothing is written to a PSR logger. Times are UTC.
  */
 final readonly class ChatLogger
 {
@@ -73,7 +74,36 @@ final readonly class ChatLogger
         return $id;
     }
 
-    /** @param array<string, mixed>|null $arguments */
+    /**
+     * Last messages of customer and assistant with stored content (only with logMessages), oldest first;
+     * input for the earlier turns of the agent. Within the same millisecond the question comes before
+     * the answer.
+     *
+     * @return list<array{role: 'user'|'assistant', text: string}>
+     */
+    public function recentTurns(string $sessionId, int $limit): array
+    {
+        if ($limit < 1) {
+            return [];
+        }
+
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT role, content FROM ai_chat_message
+             WHERE session_id = ? AND role IN (\'user\', \'assistant\') AND content IS NOT NULL AND TRIM(content) <> \'\'
+             ORDER BY created_at DESC, role = \'assistant\' DESC LIMIT ' . $limit,
+            [Uuid::fromHexToBytes($sessionId)]
+        );
+
+        $turns = [];
+        foreach (array_reverse($rows) as $row) {
+            $role = $row['role'] === 'assistant' ? 'assistant' : 'user';
+            $turns[] = ['role' => $role, 'text' => (string) $row['content']];
+        }
+
+        return $turns;
+    }
+
+    /** @param array<array-key, mixed>|null $arguments */
     public function logToolCall(string $sessionId, ?string $messageId, string $tool, ?array $arguments, ?int $resultCount, int $durationMs, string $status): void
     {
         $storeArguments = $arguments !== null && $this->contentAllowed($sessionId);

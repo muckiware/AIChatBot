@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+    Routes of the plugin (Task 5.2). Shopware\Core\Framework\Bundle::configureRoutes() imports
+    Resources/config/routes.{xml,php,yaml} of every active plugin in 6.6 and 6.7 (6.7 marks XML route
+    files as deprecated for 6.8). "_routeScope" must be a list: the core iterates over it
+    (RouteScopeListener, CoreSubscriber); a plain string would break the request.
+-->
+<routes xmlns="http://symfony.com/schema/routing"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://symfony.com/schema/routing https://symfony.com/schema/routing/routing-1.0.xsd">
+    <route id="store-api.aichat" path="/store-api/ai-chat" methods="POST">
+        <default key="_routeScope">
+            <list>
+                <string>store-api</string>
+            </list>
+        </default>
+        <default key="_controller">AiChat\Store\AiChatRoute::load</default>
+    </route>
+</routes>
