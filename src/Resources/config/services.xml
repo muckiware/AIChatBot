@@ -100,6 +100,22 @@
             the limit keeps its default of 10 requests per window.
         -->
 
+        <!--
+            Dialogue log and retention (Task 4.5): ChatLogger and RetentionCleaner come from the prototype and are
+            autowired with Doctrine\DBAL\Connection, SystemConfigService, the clock alias above (and the logger for
+            the cleaner); the task handler gets the cleaner through its interface.
+        -->
+        <service id="AiChat\Service\Logging\RetentionCleanerInterface" alias="AiChat\Service\Logging\RetentionCleaner"/>
+
+        <service id="AiChat\ScheduledTask\RetentionTask">
+            <tag name="shopware.scheduled.task"/>
+        </service>
+
+        <service id="AiChat\ScheduledTask\RetentionTaskHandler">
+            <argument key="$scheduledTaskRepository" type="service" id="scheduled_task.repository"/>
+            <tag name="messenger.message_handler" handles="AiChat\ScheduledTask\RetentionTask"/>
+        </service>
+
         <service id="AiChat\Service\Agent\CustomerLanguageResolver">
             <argument key="$languageRepository" type="service" id="language.repository"/>
         </service>
