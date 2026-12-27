@@ -1,0 +1,8 @@
+{
+    "aiChat": {
+        "cookie": {
+            "name": "AI chat assistant",
+            "description": "Allows the chat with the shop's AI assistant. Your questions are sent to an AI service to be answered. The consent lasts until the browser is closed."
+        }
+    }
+}

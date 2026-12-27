@@ -379,7 +379,7 @@ final class DocumentAddCommandTest extends TestCase
 
     private function configureEndpoint(): void
     {
-        $this->systemConfig->set('AiChatPlugin.config.llmBaseUrl', 'http://embedding.invalid/v1', $this->salesChannelId);
+        $this->systemConfig->set('AiChatPlugin.config.llmBaseUrl', 'https://embedding.invalid/v1', $this->salesChannelId);
         $this->systemConfig->set('AiChatPlugin.config.embeddingModel', self::MODEL, $this->salesChannelId);
     }
 

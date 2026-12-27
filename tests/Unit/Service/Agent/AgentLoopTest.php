@@ -20,6 +20,7 @@ use AiChat\Service\Llm\LlmToolCall;
 use AiChat\Service\Tools\ToolInterface;
 use AiChat\Service\Tools\ToolResult;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(AgentLoop::class)]
@@ -435,6 +436,25 @@ final class AgentLoopTest extends TestCase
             'Englische Meldung für en-GB.'
         );
         self::assertNotSame(AgentErrorCode::RATE_LIMIT_DE, AgentErrorCode::RATE_LIMIT_EN, 'Die beiden Meldungen unterscheiden sich.');
+    }
+
+    /** @return iterable<string, array{AgentErrorCode, string, string, string}> */
+    public static function routeErrorCodes(): iterable
+    {
+        yield 'abgeschaltet' => [AgentErrorCode::Disabled, 'DISABLED', AgentErrorCode::DISABLED_DE, AgentErrorCode::DISABLED_EN];
+        yield 'Rate-Limit' => [AgentErrorCode::RateLimit, 'RATE_LIMIT', AgentErrorCode::RATE_LIMIT_DE, AgentErrorCode::RATE_LIMIT_EN];
+        yield 'ungültige Eingabe' => [AgentErrorCode::InvalidInput, 'INVALID_INPUT', AgentErrorCode::INVALID_INPUT_DE, AgentErrorCode::INVALID_INPUT_EN];
+    }
+
+    #[DataProvider('routeErrorCodes')]
+    public function testFehlercodesDerRouteHabenCodeUndMeldungAufDeutschUndEnglisch(AgentErrorCode $code, string $value, string $german, string $english): void
+    {
+        self::assertSame($value, $code->value, 'Der Code steht so im error-Ereignis.');
+        self::assertSame($german, $code->message(new CustomerLanguage('de-CH', 'Deutsch')), 'Deutsche Meldung für de-CH.');
+        self::assertSame($english, $code->message(new CustomerLanguage('fr-FR', 'Français')), 'Englische Meldung für andere Sprachen.');
+        self::assertNotSame($german, $english, 'Die beiden Meldungen unterscheiden sich.');
+        self::assertNotSame('', trim($german), 'Die deutsche Meldung ist nicht leer.');
+        self::assertNotSame('', trim($english), 'Die englische Meldung ist nicht leer.');
     }
 
     public function testDasLogEnthaeltKeineFrageUndKeineAntwort(): void

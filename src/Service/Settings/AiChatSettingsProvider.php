@@ -25,7 +25,7 @@ final class AiChatSettingsProvider
 
         return new AiChatSettings(
             self::flag($value('enabled')),
-            self::httpsUrl($value('llmBaseUrl')),
+            EndpointUrl::normalize($value('llmBaseUrl')),
             \is_string($apiKey = $value('llmApiKey')) ? $apiKey : '',
             self::text($value('llmModel')),
             self::inRange($value('temperature'), 0.0, AiChatSettings::MAX_TEMPERATURE, AiChatSettings::DEFAULT_TEMPERATURE),
@@ -46,17 +46,6 @@ final class AiChatSettingsProvider
     private static function text(mixed $value): string
     {
         return \is_string($value) ? trim($value) : '';
-    }
-
-    /** Only https URLs with a host are accepted; anything else means "not configured". */
-    private static function httpsUrl(mixed $value): string
-    {
-        $url = rtrim(self::text($value), '/');
-        $isHttps = str_starts_with(strtolower($url), 'https://')
-            && filter_var($url, \FILTER_VALIDATE_URL) !== false
-            && \is_string(parse_url($url, \PHP_URL_HOST));
-
-        return $isHttps ? $url : '';
     }
 
     private static function inRange(mixed $value, float $min, float $max, float $default): float

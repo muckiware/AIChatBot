@@ -6,7 +6,8 @@ use AiChat\Service\Agent\AgentLimits;
 
 /**
  * Checked settings of the chatbot for one sales channel (AiChatPlugin.config.*). Invalid values fall
- * back to the defaults; a base URL without https:// counts as "not configured" (empty).
+ * back to the defaults; a base URL that breaks the endpoint rule (EndpointUrl: https://, or http:// only
+ * for local hosts) counts as "not configured" (empty).
  *
  * The API key lives only in memory: it is private, has no string form (no __toString), is masked in
  * var_dump/print_r (__debugInfo), not part of json_encode, and marked #[\SensitiveParameter] so it does
@@ -25,7 +26,7 @@ final readonly class AiChatSettings
     public const DEFAULT_DAILY_TOKEN_BUDGET = 200000;
 
     /**
-     * @param string $llmBaseUrl       https URL without trailing slash, or '' (not configured)
+     * @param string $llmBaseUrl       URL accepted by EndpointUrl, without trailing slash, or '' (not configured)
      * @param int    $maxSteps         1 to 10
      * @param int    $dailyTokenBudget at least 0; 0 means no daily budget (BudgetGuard)
      * @param string $systemPrompt     shop owner's prompt, '' means the built-in prompt
@@ -51,7 +52,7 @@ final readonly class AiChatSettings
         return $this->llmApiKey;
     }
 
-    /** True when an https endpoint is set; the bot cannot answer without one. */
+    /** True when an acceptable endpoint is set; the bot cannot answer without one. */
     public function isConfigured(): bool
     {
         return $this->llmBaseUrl !== '';

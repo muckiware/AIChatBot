@@ -45,7 +45,8 @@
 
 ## Konfiguration (`EmbeddingConfigProvider`, je Sales Channel)
 
-`AiChatPlugin.config.llmBaseUrl` (Pflicht), `llmApiKey` (''), `embeddingModel` (`bge-m3`),
+`AiChatPlugin.config.llmBaseUrl` (Pflicht; Endpunkt-Regel wie beim Chat, `EndpointUrl` in
+`docs/settings.md`, sonst `DomainException`), `llmApiKey` (''), `embeddingModel` (`bge-m3`),
 `embeddingDimensions` (1024), `embeddingBatchSize` (16). Die Felder stehen in `config.xml` (Karte
 „Endpunkt“), Präfix und Herleitung in `docs/settings.md`.
 

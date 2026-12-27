@@ -42,7 +42,7 @@ Aufruf in `sw-system-config/index.js` 6.7 `:477-478`, 6.6 `:255-256`). Ein Snipp
 
 | Karte | Feld | Typ | Standard | Gelesen von |
 |---|---|---|---|---|
-| Endpunkt | `llmBaseUrl` | url | – | `AiChatSettingsProvider` (nur `https://`), `EmbeddingConfigProvider` |
+| Endpunkt | `llmBaseUrl` | url | – | `AiChatSettingsProvider`, `EmbeddingConfigProvider` (beide über `EndpointUrl`) |
 | | `llmApiKey` | password | – | `AiChatSettingsProvider`, `EmbeddingConfigProvider` |
 | | `llmModel` | text | – | `AiChatSettingsProvider` |
 | | `embeddingModel` | text | `bge-m3` | `EmbeddingConfigProvider` |
@@ -70,7 +70,7 @@ Liest jeden Wert mit `SystemConfigService::get(<Präfix><Feld>, $salesChannelId)
 | Feld | Zulässig | Sonst |
 |---|---|---|
 | `enabled`, `consentRequired`, `dropDataOnUninstall` | `true` (auch `1`/`'1'`) | falsch |
-| `llmBaseUrl` | gültige URL mit `https://` und Host; Schrägstrich am Ende entfällt | `''` = nicht konfiguriert (`isConfigured()` falsch) |
+| `llmBaseUrl` | Endpunkt-Regel (`EndpointUrl::normalize()`, siehe unten); Leerraum und Schrägstrich am Ende entfallen | `''` = nicht konfiguriert (`isConfigured()` falsch) |
 | `llmApiKey` | jede Zeichenkette, unverändert | `''` |
 | `llmModel`, `systemPrompt` | Zeichenkette, getrimmt | `''` (beim Prompt: der eingebaute gilt) |
 | `temperature` | Zahl 0–2 (auch Zahl-String) | 0,2 |
@@ -82,7 +82,35 @@ API-Schlüssel: privat, nur über `llmApiKey()` lesbar; kein `__toString`, in `v
 maskiert (`__debugInfo`), nicht in `json_encode`, im Konstruktor `#[\SensitiveParameter]` (erscheint
 nicht in Stack-Traces). Aufrufer dürfen ihn nicht loggen oder in Ausnahmen schreiben.
 
-## Consent-Eintrag (offen)
+## Endpunkt-Regel (`EndpointUrl`, seit Task 5.2)
+
+`AiChat\Service\Settings\EndpointUrl::normalize(mixed $value): string` gilt für Chat
+(`AiChatSettingsProvider`) und Embeddings (`EmbeddingConfigProvider`):
+
+- Leerraum am Rand und Schrägstriche am Ende entfallen; die URL muss `FILTER_VALIDATE_URL` bestehen
+  und einen Host haben.
+- `https://` ist immer zulässig.
+- `http://` nur für lokale Hosts: `localhost`, `127.0.0.1`, `host.docker.internal`, `::1`
+  (in der URL `http://[::1]:…`). Groß-/Kleinschreibung von Schema und Host zählt nicht.
+- Alles andere ergibt `''`: Der Bot gilt als nicht konfiguriert, der Embedding-Provider wirft
+  `DomainException` (`Kein Embedding-Endpoint konfiguriert`).
+
+## Consent-Eintrag (seit Task 5.2)
+
+`AiChat\Storefront\Cookie\AiChatCookieProvider` dekoriert
+`Shopware\Storefront\Framework\Cookie\CookieProviderInterface` (`services.xml`,
+`decoration-on-invalid="ignore"` für Shops ohne Storefront) und hängt an die Gruppe
+`cookie.groupComfortFeatures` den Eintrag:
+
+```php
+['snippet_name' => 'aiChat.cookie.name', 'snippet_description' => 'aiChat.cookie.description', 'cookie' => 'aichat', 'value' => '1']
+```
+
+Ohne `expiration` endet das Cookie mit der Browser-Sitzung (Schema im Interface). Die Snippets stehen
+in `src/Resources/snippet/de-DE/storefront.de-DE.json` und `en-GB/storefront.en-GB.json`; Shopware
+lädt sie über `SnippetFileLoader` (Muster `<name>.<locale>.json` unter `Resources/snippet`).
+
+Herleitung (warum ein Decorator):
 
 Eine `cookie.xml` für Plugins gibt es weder in 6.6 noch in 6.7 (keine Datei und kein XSD in
 `vendor/shopware`). Plugins melden Cookies so an:
@@ -95,4 +123,5 @@ Eine `cookie.xml` für Plugins gibt es weder in 6.6 noch in 6.7 (keine Datei und
   `:32`); der Decorator aus 6.6 ist deprecated (Entfernung 6.9), wird aber noch umgewandelt (`:58-61`,
   `convertLegacyCookies()` `:220`).
 
-Der Eintrag `aichat` ist darum noch nicht umgesetzt; Entscheidung liegt bei Henry.
+Entscheidung (Henry, Task 5.2): Decorator, weil er in beiden Versionen wirkt. Vor Unterstützung
+von 6.9 auf `CookieGroupCollectEvent` umstellen.

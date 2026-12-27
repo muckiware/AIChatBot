@@ -17,17 +17,17 @@ final class EmbeddingConfigProvider
     }
 
     /**
-     * @throws \DomainException when no endpoint (llmBaseUrl) is configured
+     * @throws \DomainException when no acceptable endpoint (llmBaseUrl, rule of EndpointUrl) is configured
      */
     public function forSalesChannel(string $salesChannelId): EmbeddingConfig
     {
-        $baseUrl = $this->string('llmBaseUrl', '', $salesChannelId);
+        $baseUrl = EndpointUrl::normalize($this->systemConfig->get(self::PREFIX . 'llmBaseUrl', $salesChannelId));
         if ($baseUrl === '') {
             throw new \DomainException(self::MISSING_ENDPOINT);
         }
 
         return new EmbeddingConfig(
-            rtrim($baseUrl, '/'),
+            $baseUrl,
             $this->string('llmApiKey', '', $salesChannelId),
             $this->string('embeddingModel', 'bge-m3', $salesChannelId),
             $this->int('embeddingDimensions', 1024, $salesChannelId),

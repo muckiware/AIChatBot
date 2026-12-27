@@ -17,8 +17,8 @@
             <label lang="de-DE">Basis-URL des OpenAI-kompatiblen Endpunkts</label>
             <placeholder>https://llm.example.com/v1</placeholder>
             <placeholder lang="de-DE">https://llm.example.com/v1</placeholder>
-            <helpText>Used for chat and embeddings. Only https:// is accepted; without a valid URL the bot counts as not configured and stays off.</helpText>
-            <helpText lang="de-DE">Gilt für Chat und Embeddings. Nur https:// ist zulässig; ohne gültige URL gilt der Bot als nicht konfiguriert und bleibt aus.</helpText>
+            <helpText>Used for chat and embeddings. https:// is required; http:// is only accepted for local hosts (localhost, 127.0.0.1, host.docker.internal, ::1). Without a valid URL the bot counts as not configured and stays off.</helpText>
+            <helpText lang="de-DE">Gilt für Chat und Embeddings. https:// ist Pflicht; http:// ist nur für lokale Hosts zulässig (localhost, 127.0.0.1, host.docker.internal, ::1). Ohne gültige URL gilt der Bot als nicht konfiguriert und bleibt aus.</helpText>
         </input-field>
 
         <input-field type="password">

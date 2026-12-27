@@ -6,8 +6,11 @@
     <services>
         <defaults public="false" autowire="true" autoconfigure="true"/>
 
-        <!-- Migrations are not services; everything else under src/ is registered by default. -->
-        <prototype namespace="AiChat\" resource="../../" exclude="../../Resources/** ../../Migration/**"/>
+        <!--
+            Migrations are not services; everything else under src/ is registered by default. Storefront/
+            is registered explicitly below, because its classes need shopware/storefront.
+        -->
+        <prototype namespace="AiChat\" resource="../../" exclude="../../Resources/** ../../Migration/** ../../Storefront/**"/>
 
         <!--
             Entity repositories are injected explicitly by service id (works in 6.6 and 6.7);
@@ -122,6 +125,16 @@
 
         <service id="AiChat\Service\Index\DocumentIngestor">
             <argument key="$projectDir">%kernel.project_dir%</argument>
+        </service>
+
+        <!--
+            Consent entry "aichat" (Task 5.2): decorator of the storefront cookie provider (6.6; in 6.7 deprecated
+            until 6.9, the core converts the decorated groups). Dropped when shopware/storefront is missing.
+        -->
+        <service id="AiChat\Storefront\Cookie\AiChatCookieProvider"
+                 decorates="Shopware\Storefront\Framework\Cookie\CookieProviderInterface"
+                 decoration-on-invalid="ignore">
+            <argument type="service" id=".inner"/>
         </service>
     </services>
 </container>

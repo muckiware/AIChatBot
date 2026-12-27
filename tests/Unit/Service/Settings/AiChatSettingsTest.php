@@ -4,12 +4,14 @@ namespace AiChat\Tests\Unit\Service\Settings;
 
 use AiChat\Service\Settings\AiChatSettings;
 use AiChat\Service\Settings\AiChatSettingsProvider;
+use AiChat\Service\Settings\EndpointUrl;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(AiChatSettings::class)]
 #[CoversClass(AiChatSettingsProvider::class)]
+#[CoversClass(EndpointUrl::class)]
 final class AiChatSettingsTest extends TestCase
 {
     private const PREFIX = 'AiChatPlugin.config.';
@@ -107,7 +109,11 @@ final class AiChatSettingsTest extends TestCase
     public static function unsafeBaseUrls(): iterable
     {
         yield 'http' => ['http://llm.example.com/v1'];
+        yield 'http mit lokalem Namen als Subdomain' => ['http://localhost.example.com/v1'];
+        yield 'http mit lokaler IP als Teil des Namens' => ['http://127.0.0.1.nip.io/v1'];
+        yield 'http mit anderer privater IP' => ['http://192.168.1.10:11434/v1'];
         yield 'ohne Schema' => ['llm.example.com/v1'];
+        yield 'lokaler Host ohne Schema' => ['localhost:11434/v1'];
         yield 'nur Schema' => ['https://'];
         yield 'anderes Schema' => ['ftp://llm.example.com'];
         yield 'keine Zeichenkette' => [42];
@@ -119,8 +125,30 @@ final class AiChatSettingsTest extends TestCase
         $this->set('llmBaseUrl', $url, self::SHOP_A);
         $settings = $this->settings(self::SHOP_A);
 
-        self::assertSame('', $settings->llmBaseUrl, 'Nur https:// ist zulässig, sonst bleibt die URL leer.');
+        self::assertSame('', $settings->llmBaseUrl, 'Nur https:// (oder http:// für lokale Hosts) ist zulässig, sonst bleibt die URL leer.');
         self::assertFalse($settings->isConfigured());
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function acceptedBaseUrls(): iterable
+    {
+        yield 'https' => ['https://llm.example.com/v1/', 'https://llm.example.com/v1'];
+        yield 'https mit IP' => ['https://192.168.1.10:8443/v1', 'https://192.168.1.10:8443/v1'];
+        yield 'http localhost' => ['http://localhost:11434/v1/', 'http://localhost:11434/v1'];
+        yield 'http 127.0.0.1' => ['http://127.0.0.1:8080/v1', 'http://127.0.0.1:8080/v1'];
+        yield 'http host.docker.internal' => [' http://host.docker.internal:11434/v1 ', 'http://host.docker.internal:11434/v1'];
+        yield 'http ::1' => ['http://[::1]:11434/v1', 'http://[::1]:11434/v1'];
+        yield 'http LOCALHOST in Großbuchstaben' => ['HTTP://LOCALHOST/v1', 'HTTP://LOCALHOST/v1'];
+    }
+
+    #[DataProvider('acceptedBaseUrls')]
+    public function testHttpsImmerUndHttpNurFuerLokaleHostsWirdUebernommen(string $url, string $expected): void
+    {
+        $this->set('llmBaseUrl', $url, self::SHOP_A);
+        $settings = $this->settings(self::SHOP_A);
+
+        self::assertSame($expected, $settings->llmBaseUrl, 'Die URL wird ohne Leerzeichen und Schrägstrich am Ende übernommen.');
+        self::assertTrue($settings->isConfigured(), 'Mit dieser URL gilt der Bot als konfiguriert.');
     }
 
     /** @return iterable<string, array{string, mixed, int|float}> */
