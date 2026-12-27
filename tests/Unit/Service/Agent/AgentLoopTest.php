@@ -392,6 +392,21 @@ final class AgentLoopTest extends TestCase
         self::assertSame(['error'], $this->sink->types(), 'Nur ein error, kein done.');
         self::assertSame('BUDGET_EXCEEDED', $this->sink->events[0]->data['code']);
         self::assertSame(AgentErrorCode::BudgetExceeded->message(new CustomerLanguage('de-DE', 'Deutsch')), $this->sink->events[0]->data['message']);
+        self::assertSame(['promptTokens' => 80, 'completionTokens' => 20], $this->sink->events[0]->data['usage'], 'Der error nennt den bisherigen Verbrauch.');
+    }
+
+    public function testFehlerDesModellsNachDemErstenAufrufNenntDenBisherigenVerbrauch(): void
+    {
+        $client = new ScriptedLlmClient([
+            new ScriptedStep([], [new LlmToolCall('c1', 'get_product', '{"id":"p1"}')], promptTokens: 30, completionTokens: 7),
+            new LlmException('HTTP 503', 503),
+        ]);
+
+        $this->runTurn($client, $this->executor());
+
+        self::assertSame(['error'], $this->sink->types(), 'Nur ein error, kein done.');
+        self::assertSame('PROVIDER_UNAVAILABLE', $this->sink->events[0]->data['code']);
+        self::assertSame(['promptTokens' => 30, 'completionTokens' => 7], $this->sink->events[0]->data['usage'], 'Die Token des ersten Aufrufs stehen im error.');
     }
 
     public function testFehlerDesModellsWirdZuProviderUnavailableOhneMeldung(): void
@@ -403,9 +418,9 @@ final class AgentLoopTest extends TestCase
 
         self::assertSame(['error'], $this->sink->types());
         self::assertSame(
-            ['code' => 'PROVIDER_UNAVAILABLE', 'message' => AgentErrorCode::PROVIDER_UNAVAILABLE_EN],
+            ['code' => 'PROVIDER_UNAVAILABLE', 'message' => AgentErrorCode::PROVIDER_UNAVAILABLE_EN, 'usage' => ['promptTokens' => 0, 'completionTokens' => 0]],
             $this->sink->events[0]->data,
-            'Englische Meldung für en-GB, ohne Text der Exception.'
+            'Englische Meldung für en-GB, ohne Text der Exception; ohne erfolgreichen Aufruf kein Verbrauch.'
         );
         $log = serialize($this->logger->records);
         self::assertStringNotContainsString('429: ', $log, 'Die Meldung der Exception steht nicht im Log.');

@@ -7,14 +7,16 @@ use AiChat\Service\Agent\AgentEventSink;
 
 /**
  * Streams the events of one dialogue turn through the SseWriter. The "done" event gets the session id
- * the client sent; its text and usage are kept for the chat log.
+ * the client sent; its text is kept for the chat log. The usage of the final "done" or "error" event is
+ * kept for the daily budget, so a turn that fails after model calls still books its tokens.
  */
 final class SseEventSink implements AgentEventSink
 {
     /** @var array<string, mixed>|null data of the "done" event */
     private ?array $done = null;
 
-    private bool $finished = false;
+    /** @var array<string, mixed>|null data of the final "done" or "error" event */
+    private ?array $final = null;
 
     public function __construct(
         private readonly SseWriter $writer,
@@ -29,7 +31,7 @@ final class SseEventSink implements AgentEventSink
             $this->done = $event->data;
         }
         if ($event->type === AgentEvent::DONE || $event->type === AgentEvent::ERROR) {
-            $this->finished = true;
+            $this->final = $event->data;
         }
 
         $this->writer->write($event);
@@ -38,7 +40,7 @@ final class SseEventSink implements AgentEventSink
     /** True once the turn has ended with "done" or "error". */
     public function isFinished(): bool
     {
-        return $this->finished;
+        return $this->final !== null;
     }
 
     /** Answer text of the "done" event, '' without one. */
@@ -49,10 +51,10 @@ final class SseEventSink implements AgentEventSink
         return \is_string($text) ? $text : '';
     }
 
-    /** @return array{promptTokens: int, completionTokens: int} usage of the "done" event, 0 without one */
+    /** @return array{promptTokens: int, completionTokens: int} usage of the final "done" or "error" event, 0 without one */
     public function usage(): array
     {
-        $usage = $this->done['usage'] ?? [];
+        $usage = $this->final['usage'] ?? [];
         $usage = \is_array($usage) ? $usage : [];
 
         return [

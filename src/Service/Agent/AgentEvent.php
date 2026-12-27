@@ -5,7 +5,8 @@ namespace AiChat\Service\Agent;
 /**
  * One event of a dialogue turn for the storefront (wire contract, design section 7):
  * token {t}, products {items}, citations {items: [{title, url}]},
- * done {status, text, toolCalls, usage: {promptTokens, completionTokens}}, error {code, message}.
+ * done {status, text, toolCalls, usage: {promptTokens, completionTokens}}, error {code, message} plus
+ * usage {promptTokens, completionTokens} when the agent loop ends with an error.
  */
 final readonly class AgentEvent
 {

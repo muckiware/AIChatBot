@@ -34,7 +34,10 @@ HTTP 400 als JSON-Fehler der Store-API, kein SSE).
 7. `StreamedResponse`: im Callback `set_time_limit(0)`, dann `AgentLoop::run()`; jedes Ereignis geht
    sofort als SSE hinaus.
 8. Nach dem Zug: Antworttext aus `done` als `assistant`-Nachricht (nur wenn Text da ist), `usage` aus
-   `done` über `ChatLogger::addUsage()`.
+   dem abschließenden `done` **oder** `error` über `ChatLogger::addUsage()`, sobald Token verbraucht
+   wurden (seit Task 5.3). So zählen auch Züge, die nach einem Modellaufruf mit `BUDGET_EXCEEDED` oder
+   `PROVIDER_UNAVAILABLE` enden, für das Tagesbudget. Ein unerwarteter Fehler außerhalb der Schleife
+   (Ersatz-`error` von `ChatTurnRunner`) kennt keinen Verbrauch und bucht nichts.
 
 Schritte 2–5 schreiben nichts ins Chat-Log (keine Sitzung, keine Nachricht).
 
@@ -87,7 +90,7 @@ Nach jedem Ereignis werden Ausgabepuffer und System-Puffer geleert (`ob_flush()`
 | `products` | `{items: [ProductCard…]}` | `search_products` mit Treffern |
 | `citations` | `{items: [{title, url}]}` | `search_content` mit Treffern |
 | `done` | `{status, text, toolCalls, usage: {promptTokens, completionTokens}, sessionId}` | Ende ohne Fehler; `status` `ok`, `step_limit`, `time_limit`, `no_results` |
-| `error` | `{code, message}` | Ende mit Fehler; `message` kurz auf Deutsch (Locale `de*`) oder Englisch |
+| `error` | `{code, message}`, aus der Agent-Schleife zusätzlich `usage: {promptTokens, completionTokens}` (bisheriger Verbrauch des Zugs, auch 0) | Ende mit Fehler; `message` kurz auf Deutsch (Locale `de*`) oder Englisch. Abweisungen der Route (Schritte 2–5) haben kein `usage` |
 
 Jeder Strom endet mit genau einem `done` oder einem `error`.
 

@@ -315,10 +315,31 @@ final class AiChatRouteTest extends TestCase
             ScriptedStep::text('nie erreicht'),
         ]);
 
-        $response = $this->post(['sessionId' => Uuid::randomHex(), 'message' => self::QUESTION]);
+        $sessionId = Uuid::randomHex();
+        $response = $this->post(['sessionId' => $sessionId, 'message' => self::QUESTION]);
 
         $this->assertSingleError($response, 'BUDGET_EXCEEDED');
         self::assertSame(1, self::$llm->callCount(), 'Nach dem ersten Aufruf (15 Token) ist der Rest von 10 Token verbraucht.');
+        $session = $this->session($sessionId);
+        self::assertSame(10, (int) $session['prompt_tokens'], 'Auch ein Zug, der mit BUDGET_EXCEEDED endet, bucht seine Token.');
+        self::assertSame(5, (int) $session['completion_tokens']);
+    }
+
+    public function testFehlerDesModellsNachDemErstenAufrufBuchtDieVerbrauchtenToken(): void
+    {
+        $this->enable(logMessages: false);
+        self::$llm->script([
+            ScriptedStep::toolCall('c1', 'get_categories', '{"term":"Grill"}'),
+            new LlmException('LLM request failed with HTTP 503', 503),
+        ]);
+        $sessionId = Uuid::randomHex();
+
+        $response = $this->post(['sessionId' => $sessionId, 'message' => self::QUESTION]);
+
+        $this->assertSingleError($response, 'PROVIDER_UNAVAILABLE');
+        $session = $this->session($sessionId);
+        self::assertSame(10, (int) $session['prompt_tokens'], 'Die Token des ersten Aufrufs zählen für das Tagesbudget.');
+        self::assertSame(5, (int) $session['completion_tokens']);
     }
 
     /** @return iterable<string, array{string|null}> */

@@ -20,7 +20,8 @@ use Shopware\Core\System\SalesChannel\SalesChannelContext;
 /**
  * One dialogue turn of the storefront chat after all checks: opens the session in the chat log, reads
  * the earlier turns, logs the question, and returns the producer that runs the agent and streams its
- * events. After the turn the answer (if any) is logged and the usage of "done" is added to the session.
+ * events. After the turn the answer (if any) is logged and the usage of the final "done" or "error"
+ * event is added to the session, so failed turns count against the daily budget as well.
  * Questions, answers and session ids are never written to the PSR log.
  */
 final readonly class ChatTurnRunner

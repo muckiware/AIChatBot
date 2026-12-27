@@ -473,7 +473,9 @@ Registrierung in `docs/stream-route.md`):
 - Ereignisse: `token {t}`, `products {items}` (aus `search_products`), `citations {items: [{title, url}]}`
   (aus `search_content`), `done {status, text, toolCalls, usage: {promptTokens, completionTokens}, sessionId}`,
   `error {code, message}` mit `INVALID_INPUT` (HTTP 400), `DISABLED`, `RATE_LIMIT`, `BUDGET_EXCEEDED`,
-  `PROVIDER_UNAVAILABLE`.
+  `PROVIDER_UNAVAILABLE`. Endet die Agent-Schleife mit einem Fehler (`BUDGET_EXCEEDED`,
+  `PROVIDER_UNAVAILABLE`), trägt das `error` zusätzlich `usage {promptTokens, completionTokens}` mit dem
+  bisherigen Verbrauch des Zugs; die Route bucht ihn ins Tagesbudget (seit Task 5.3).
 - Werkzeuge des Agenten in fester Reihenfolge (`AgentToolList`): `search_products`, `get_categories`,
   `get_facets`, `get_product`, `search_content`.
 - Jeder ausgeführte Aufruf steht in `ai_chat_tool_call` (Werkzeug, Trefferzahl, Dauer, Status

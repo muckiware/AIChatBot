@@ -126,6 +126,8 @@ final readonly class AgentLoop
         $run->sink->emit(new AgentEvent(AgentEvent::ERROR, [
             'code' => $code->value,
             'message' => $code->message($run->request->language),
+            // Tokens of the model calls so far: the route books them in the daily budget.
+            'usage' => $run->usage(),
         ]));
     }
 
