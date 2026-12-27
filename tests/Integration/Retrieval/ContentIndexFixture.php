@@ -75,8 +75,8 @@ trait ContentIndexFixture
         self::assertSame($this->germanId, $this->salesChannelContext->getLanguageId(), 'Kundensprache ist Deutsch.');
 
         $this->store = new RecordingVectorStore(new MySqlVectorStore($this->connection));
-        $this->systemConfig->set('AiChat.config.llmBaseUrl', 'https://embeddings.invalid/v1', $this->salesChannelId);
-        $this->systemConfig->set('AiChat.config.embeddingDimensions', self::DIMS, $this->salesChannelId);
+        $this->systemConfig->set('AiChatPlugin.config.llmBaseUrl', 'https://embeddings.invalid/v1', $this->salesChannelId);
+        $this->systemConfig->set('AiChatPlugin.config.embeddingDimensions', self::DIMS, $this->salesChannelId);
     }
 
     private function tearDownContentIndex(): void
@@ -88,7 +88,7 @@ trait ContentIndexFixture
         );
         $this->connection->executeStatement('DELETE FROM ai_chat_document WHERE sales_channel_id = ?', [Uuid::fromHexToBytes($this->salesChannelId)]);
         foreach (['llmBaseUrl', 'embeddingDimensions', 'topK', 'minScore', 'fallbackLanguageIds'] as $key) {
-            $this->systemConfig->set('AiChat.config.' . $key, null, $this->salesChannelId);
+            $this->systemConfig->set('AiChatPlugin.config.' . $key, null, $this->salesChannelId);
         }
         if ($this->seoUrlIds !== []) {
             $this->repository('seo_url.repository')->delete(array_map(static fn (string $id): array => ['id' => $id], $this->seoUrlIds), $context);
@@ -113,7 +113,7 @@ trait ContentIndexFixture
     /** @param list<string> $languageIds */
     private function setFallbackLanguages(array $languageIds): void
     {
-        $this->systemConfig->set('AiChat.config.fallbackLanguageIds', json_encode($languageIds, \JSON_THROW_ON_ERROR), $this->salesChannelId);
+        $this->systemConfig->set('AiChatPlugin.config.fallbackLanguageIds', json_encode($languageIds, \JSON_THROW_ON_ERROR), $this->salesChannelId);
     }
 
     /**

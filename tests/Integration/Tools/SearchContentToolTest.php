@@ -164,7 +164,7 @@ final class SearchContentToolTest extends TestCase
     public function testFehlenderEndpunktIstEinFehlerDesWerkzeugs(): void
     {
         $this->addDocument($this->germanId, 'Versand', [0.9]);
-        $this->systemConfig->set('AiChat.config.llmBaseUrl', null, $this->salesChannelId);
+        $this->systemConfig->set('AiChatPlugin.config.llmBaseUrl', null, $this->salesChannelId);
 
         $result = $this->tool->execute(['query' => 'Versand'], $this->salesChannelContext);
 

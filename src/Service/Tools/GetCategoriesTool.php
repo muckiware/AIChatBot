@@ -13,14 +13,14 @@ use Shopware\Core\System\SystemConfig\SystemConfigService;
 
 /**
  * Agent tool "get_categories": categories of the sales channel matching a term that the customer can
- * reach in the shop navigation; categories of the shop owner's mapping (AiChat.config.categoryMapping)
+ * reach in the shop navigation; categories of the shop owner's mapping (AiChatPlugin.config.categoryMapping)
  * first and marked as mapped.
  */
 final class GetCategoriesTool implements ToolInterface
 {
     public const NAME = 'get_categories';
 
-    public const MAPPING_CONFIG_KEY = 'AiChat.config.categoryMapping';
+    public const MAPPING_CONFIG_KEY = 'AiChatPlugin.config.categoryMapping';
 
     private const PARAMETERS = [
         'type' => 'object',

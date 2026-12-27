@@ -217,7 +217,7 @@ final class PromptBuilderTest extends TestCase
         $prompt = $this->builder->build($language, $turns, 'Und Kohle?', 'Hinweis', [new FakeTool('get_facets', 'Facets', ['type' => 'object'])]);
 
         $json = json_encode($prompt->messages, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES);
-        foreach (['AiChat.config', 'apiKey', 'baseUrl', 'http://', 'https://', '/chat/completions', '/embeddings'] as $forbidden) {
+        foreach (['AiChatPlugin.config','apiKey', 'baseUrl', 'http://', 'https://', '/chat/completions', '/embeddings'] as $forbidden) {
             self::assertStringNotContainsString($forbidden, $json);
         }
     }

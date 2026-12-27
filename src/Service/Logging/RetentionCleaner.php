@@ -10,13 +10,13 @@ use Shopware\Core\System\SystemConfig\SystemConfigService;
 
 /**
  * Per sales channel with sessions, deletes the sessions whose last_activity_at (UTC) is older than
- * AiChat.config.retentionDays of that sales channel (whole number of days, at least 1, default 30),
+ * AiChatPlugin.config.retentionDays of that sales channel (whole number of days, at least 1, default 30),
  * first their messages and tool calls, then the session, in one transaction per sales channel.
  * Logs the number of deleted sessions once per run, without ids.
  */
 final readonly class RetentionCleaner implements RetentionCleanerInterface
 {
-    public const RETENTION_DAYS_KEY = 'AiChat.config.retentionDays';
+    public const RETENTION_DAYS_KEY = 'AiChatPlugin.config.retentionDays';
 
     public const DEFAULT_RETENTION_DAYS = 30;
 

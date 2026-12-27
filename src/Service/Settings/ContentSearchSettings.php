@@ -7,7 +7,7 @@ use Shopware\Core\Framework\Uuid\Uuid;
 
 /**
  * Settings of the content search (search_content) of one sales channel. Invalid values fall back to the
- * defaults; Task 5.1 moves them into AiChatSettings.
+ * defaults. The fields are edited in config.xml (card "Index"), see docs/settings.md.
  */
 final readonly class ContentSearchSettings
 {

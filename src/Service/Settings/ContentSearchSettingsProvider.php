@@ -4,14 +4,14 @@ namespace AiChat\Service\Settings;
 
 use Shopware\Core\System\SystemConfig\SystemConfigService;
 
-/** Reads the content search settings of a sales channel from the system configuration (AiChat.config.*). */
+/** Reads the content search settings of a sales channel from the system configuration (AiChatPlugin.config.*). */
 final class ContentSearchSettingsProvider
 {
-    public const TOP_K_KEY = 'AiChat.config.topK';
+    public const TOP_K_KEY = 'AiChatPlugin.config.topK';
 
-    public const MIN_SCORE_KEY = 'AiChat.config.minScore';
+    public const MIN_SCORE_KEY = 'AiChatPlugin.config.minScore';
 
-    public const FALLBACK_LANGUAGE_IDS_KEY = 'AiChat.config.fallbackLanguageIds';
+    public const FALLBACK_LANGUAGE_IDS_KEY = 'AiChatPlugin.config.fallbackLanguageIds';
 
     public function __construct(private readonly SystemConfigService $systemConfig)
     {

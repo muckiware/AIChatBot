@@ -15,14 +15,14 @@ use Shopware\Core\System\SystemConfig\SystemConfigService;
 
 /**
  * Task 4.5: sessions are recognised by the hash of the widget session id; message contents and tool
- * arguments are only stored when AiChat.config.logMessages is enabled for the sales channel (A7).
+ * arguments are only stored when AiChatPlugin.config.logMessages is enabled for the sales channel (A7).
  */
 #[CoversClass(ChatLogger::class)]
 final class ChatLoggerTest extends TestCase
 {
     use KernelTestBehaviour;
 
-    private const LOG_MESSAGES = 'AiChat.config.logMessages';
+    private const LOG_MESSAGES = 'AiChatPlugin.config.logMessages';
 
     private const START = 1_780_000_000.25;
 

@@ -101,7 +101,7 @@ final class PageIndexerTest extends TestCase
     protected function tearDown(): void
     {
         foreach (['llmBaseUrl', 'embeddingModel'] as $field) {
-            $this->systemConfig->set('AiChat.config.' . $field, null, $this->salesChannelId);
+            $this->systemConfig->set('AiChatPlugin.config.' . $field, null, $this->salesChannelId);
         }
         $context = Context::createDefaultContext();
         $this->repository('cms_page.repository')->delete([['id' => $this->pageId]], $context);
@@ -228,8 +228,8 @@ final class PageIndexerTest extends TestCase
 
     private function configureEndpoint(): void
     {
-        $this->systemConfig->set('AiChat.config.llmBaseUrl', 'http://embedding.invalid/v1', $this->salesChannelId);
-        $this->systemConfig->set('AiChat.config.embeddingModel', self::MODEL, $this->salesChannelId);
+        $this->systemConfig->set('AiChatPlugin.config.llmBaseUrl', 'http://embedding.invalid/v1', $this->salesChannelId);
+        $this->systemConfig->set('AiChatPlugin.config.embeddingModel', self::MODEL, $this->salesChannelId);
     }
 
     /** @return array<string, array<string, mixed>> keyed by language id (hex) */

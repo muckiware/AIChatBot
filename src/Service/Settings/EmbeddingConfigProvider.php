@@ -5,10 +5,10 @@ namespace AiChat\Service\Settings;
 use AiChat\Service\Embedding\EmbeddingConfig;
 use Shopware\Core\System\SystemConfig\SystemConfigService;
 
-/** Reads the embedding settings of a sales channel from the system configuration (AiChat.config.*). */
+/** Reads the embedding settings of a sales channel from the system configuration (AiChatPlugin.config.*). */
 final class EmbeddingConfigProvider
 {
-    private const PREFIX = 'AiChat.config.';
+    private const PREFIX = 'AiChatPlugin.config.';
 
     public const MISSING_ENDPOINT = 'Kein Embedding-Endpoint konfiguriert';
 

@@ -188,7 +188,7 @@ final class ContentRetrieverTest extends TestCase
 
     public function testOhneEndpunktIstEsEinFehler(): void
     {
-        $this->systemConfig->set('AiChat.config.llmBaseUrl', null, $this->salesChannelId);
+        $this->systemConfig->set('AiChatPlugin.config.llmBaseUrl', null, $this->salesChannelId);
 
         $this->expectException(\DomainException::class);
 

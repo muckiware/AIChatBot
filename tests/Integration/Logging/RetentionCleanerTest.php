@@ -15,7 +15,7 @@ use Shopware\Core\Framework\Uuid\Uuid;
 use Shopware\Core\System\SystemConfig\SystemConfigService;
 
 /**
- * Task 4.5: sessions whose last activity is older than AiChat.config.retentionDays (per sales channel,
+ * Task 4.5: sessions whose last activity is older than AiChatPlugin.config.retentionDays (per sales channel,
  * default 30) are deleted together with their messages and tool calls.
  */
 #[CoversClass(RetentionCleaner::class)]
@@ -23,7 +23,7 @@ final class RetentionCleanerTest extends TestCase
 {
     use KernelTestBehaviour;
 
-    private const RETENTION_DAYS = 'AiChat.config.retentionDays';
+    private const RETENTION_DAYS = 'AiChatPlugin.config.retentionDays';
 
     private const DAY = 86400;
 

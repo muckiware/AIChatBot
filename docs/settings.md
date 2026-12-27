@@ -1,0 +1,98 @@
+# Einstellungen (Task 5.1)
+
+## Präfix der Konfiguration: `AiChatPlugin.config.`
+
+Shopware speichert die Werte aus `config.xml` unter `<Plugin-Name>.config.<Feldname>`. Der
+Plugin-Name ist der kurze Klassenname der Plugin-Klasse (`AiChat\AiChatPlugin` → `AiChatPlugin`),
+nicht der PHP-Namespace (`AiChat`). Vor Task 5.1 lasen alle Stellen unter `AiChat.config.`; damit
+hätten sie die Werte aus der Administration nie gesehen. Seit Task 5.1 lesen alle Stellen unter
+`AiChatPlugin.config.` (Code, Tests, `docs/tools.md`, `docs/indexing.md`).
+
+Nachweis in `vendor/shopware` (Zeilen aus 6.7.17 = Projekt `sw67`, 6.6.10 = Projekt `sw66`):
+
+| Schritt | 6.7 | 6.6 |
+|---|---|---|
+| Name des Bundles = kurzer Klassenname: `Bundle::getName()` → `parseClassName()` (`substr(static::class, $pos + 1)`); `Shopware\Core\Framework\Bundle` erbt davon, ohne zu überschreiben | `vendor/symfony/http-kernel/Bundle/Bundle.php:112`, `:146-150`; `vendor/shopware/core/Framework/Bundle.php:33` | gleiche Zeilen `:112`, `:146-150`; `vendor/shopware/core/Framework/Bundle.php:32` |
+| Standardwerte beim Installieren/Update: `SystemConfigService::savePluginConfiguration()` mit Präfix `$bundle->getName() . '.config.'` | `core/System/SystemConfig/SystemConfigService.php:356-365` (Präfix `:364`) | `core/System/SystemConfig/SystemConfigService.php:372-383` (Präfix `:380`) |
+| Löschen bei Deinstallation: `deleteExtensionConfiguration()` mit `$extensionName . '.config.'` | `SystemConfigService.php:404-406` | `SystemConfigService.php:421-423` |
+| Administration: Die Seite der Plugin-Konfiguration fragt die Domain `` `${this.namespace}.config` `` ab (`namespace` = technischer Name der Erweiterung) und ist je Sales Channel umschaltbar (`sales-channel-switchable`) | `administration/Resources/app/administration/src/module/sw-extension/page/sw-extension-config/index.ts:48-49`, `sw-extension-config.html.twig:54` | `…/sw-extension-config/index.ts:54-55`, `sw-extension-config.html.twig:53` |
+| Domain → Schema: `ConfigurationService` zerlegt die Domain (`/^([\w-]+)\.?([\w-]*)$/`), sucht das Bundle mit `getName() === <Teil 1>` und setzt die Feldnamen als `rtrim($domain, '.') . '.' . name` | `core/System/SystemConfig/Service/ConfigurationService.php:28`, `:54-71`, `:95`, `:232-235` | `core/System/SystemConfig/Service/ConfigurationService.php:44-60`, `:70`, `:132-135` |
+| Speichern: `SystemConfigController::saveConfiguration()`/`batchSaveConfiguration()` übernimmt die vollen Schlüssel aus dem Admin und ruft `setMultiple($kvs, $salesChannelId)` | `core/System/SystemConfig/Api/SystemConfigController.php:131-148`, `:160-180` | `core/System/SystemConfig/Api/SystemConfigController.php:81-89`, `:95-108` |
+
+Ergebnis: in beiden Versionen `AiChatPlugin.config.<Feldname>`, je Sales Channel
+(`system_config.sales_channel_id`); ohne Wert für den Sales Channel gilt der globale Wert, den
+`savePluginConfiguration()` aus den `defaultValue` von `config.xml` anlegt.
+
+## `config.xml`
+
+`src/Resources/config/config.xml`, nur `<card>` auf oberster Ebene (6.6 kennt keine `<tab>`,
+`config.xsd` 6.6 `:3-7`, 6.7 `:3-8`). Feldtyp `password` gibt es in beiden Versionen
+(`config.xsd` 6.6 `:44`, 6.7 `:55`).
+
+Ein eigenes Element `salesChannelAware` gibt es in der `config.xsd` nicht: Jedes Feld einer
+Plugin-Konfiguration ist im Admin je Sales Channel einstellbar (siehe Tabelle oben,
+`sales-channel-switchable`).
+
+**Beschriftungen:** stehen als `<label>`/`<helpText>`/`<placeholder>` mit `lang="de-DE"` direkt in
+`config.xml`, wie in den Core-Konfigurationen (z. B. `core/System/Resources/config/openAiProductExport.xml`).
+Die Administration übersetzt diese Texte nicht über Snippet-Schlüssel, sondern wählt nur die Sprache
+aus dem Objekt (`getInlineSnippet`, `src/app/mixin/sw-inline-snippet.mixin.ts` 6.7 `:26-46`, 6.6 `:24`;
+Aufruf in `sw-system-config/index.js` 6.7 `:477-478`, 6.6 `:255-256`). Ein Snippet-Schlüssel in
+`config.xml` erschiene im Admin wörtlich, darum gibt es für die Konfiguration keine Snippet-Dateien.
+
+| Karte | Feld | Typ | Standard | Gelesen von |
+|---|---|---|---|---|
+| Endpunkt | `llmBaseUrl` | url | – | `AiChatSettingsProvider` (nur `https://`), `EmbeddingConfigProvider` |
+| | `llmApiKey` | password | – | `AiChatSettingsProvider`, `EmbeddingConfigProvider` |
+| | `llmModel` | text | – | `AiChatSettingsProvider` |
+| | `embeddingModel` | text | `bge-m3` | `EmbeddingConfigProvider` |
+| | `embeddingDimensions` | int | 1024 | `EmbeddingConfigProvider` |
+| | `embeddingBatchSize` | int | 16 | `EmbeddingConfigProvider` |
+| Verhalten | `systemPrompt` | textarea | – | `AiChatSettingsProvider` |
+| | `temperature` | float | 0,2 | `AiChatSettingsProvider` |
+| | `maxSteps` | int | 6 | `AiChatSettingsProvider` |
+| | `timeBudgetSeconds` | int | 30 | `AiChatSettingsProvider` |
+| | `dailyTokenBudget` | int | 200000 | `AiChatSettingsProvider` |
+| | `categoryMapping` | textarea (JSON) | – | `GetCategoriesTool` |
+| Index | `topK` | int | 5 | `ContentSearchSettingsProvider` (1–20) |
+| | `minScore` | float | 0,5 | `ContentSearchSettingsProvider` (0–1) |
+| | `fallbackLanguageIds` | text (JSON-Liste) | – (System-Standardsprache) | `ContentSearchSettingsProvider` |
+| Betrieb | `enabled` | bool | falsch | `AiChatSettingsProvider` |
+| | `consentRequired` | bool | falsch | `AiChatSettingsProvider` |
+| | `logMessages` | bool | falsch | `ChatLogger` |
+| | `retentionDays` | int | 30 | `RetentionCleaner` |
+| | `dropDataOnUninstall` | bool | falsch | `AiChatSettingsProvider` |
+
+## `AiChatSettings` (`AiChatSettingsProvider::forSalesChannel()`)
+
+Liest jeden Wert mit `SystemConfigService::get(<Präfix><Feld>, $salesChannelId)` und prüft ihn:
+
+| Feld | Zulässig | Sonst |
+|---|---|---|
+| `enabled`, `consentRequired`, `dropDataOnUninstall` | `true` (auch `1`/`'1'`) | falsch |
+| `llmBaseUrl` | gültige URL mit `https://` und Host; Schrägstrich am Ende entfällt | `''` = nicht konfiguriert (`isConfigured()` falsch) |
+| `llmApiKey` | jede Zeichenkette, unverändert | `''` |
+| `llmModel`, `systemPrompt` | Zeichenkette, getrimmt | `''` (beim Prompt: der eingebaute gilt) |
+| `temperature` | Zahl 0–2 (auch Zahl-String) | 0,2 |
+| `maxSteps` | ganze Zahl 1–10 | 6 |
+| `timeBudgetSeconds` | ganze Zahl ≥ 1 | 30 |
+| `dailyTokenBudget` | ganze Zahl ≥ 0 (0 = kein Tagesbudget, wie `BudgetGuard`) | 200000 |
+
+API-Schlüssel: privat, nur über `llmApiKey()` lesbar; kein `__toString`, in `var_dump`/`print_r`
+maskiert (`__debugInfo`), nicht in `json_encode`, im Konstruktor `#[\SensitiveParameter]` (erscheint
+nicht in Stack-Traces). Aufrufer dürfen ihn nicht loggen oder in Ausnahmen schreiben.
+
+## Consent-Eintrag (offen)
+
+Eine `cookie.xml` für Plugins gibt es weder in 6.6 noch in 6.7 (keine Datei und kein XSD in
+`vendor/shopware`). Plugins melden Cookies so an:
+
+- 6.6: Decorator von `Shopware\Storefront\Framework\Cookie\CookieProviderInterface`
+  (Array-Format: `storefront/Framework/Cookie/CookieProvider.php:90-110`, Gruppe
+  `cookie.groupComfortFeatures` `:52`).
+- 6.7: neues `Shopware\Core\Content\Cookie\Event\CookieGroupCollectEvent`
+  (`core/Content/Cookie/Service/CookieProvider.php:69`, Gruppe `SNIPPET_NAME_COOKIE_GROUP_COMFORT_FEATURES`
+  `:32`); der Decorator aus 6.6 ist deprecated (Entfernung 6.9), wird aber noch umgewandelt (`:58-61`,
+  `convertLegacyCookies()` `:220`).
+
+Der Eintrag `aichat` ist darum noch nicht umgesetzt; Entscheidung liegt bei Henry.

@@ -11,14 +11,14 @@ use Shopware\Core\System\SystemConfig\SystemConfigService;
  * Writes dialogue turns into ai_chat_session, ai_chat_message and ai_chat_tool_call.
  *
  * The widget session is recognised by the SHA-256 hash of its id; the id itself is never stored.
- * Message contents and tool arguments are only stored when AiChat.config.logMessages is enabled
+ * Message contents and tool arguments are only stored when AiChatPlugin.config.logMessages is enabled
  * for the sales channel of the session (acceptance criterion A7); role, tool name, result count,
  * duration and status are always stored. logMessage() returns the id of the message row, which
  * logToolCall() takes as message id. Nothing is written to a PSR logger. Times are UTC.
  */
 final readonly class ChatLogger
 {
-    public const LOG_MESSAGES_KEY = 'AiChat.config.logMessages';
+    public const LOG_MESSAGES_KEY = 'AiChatPlugin.config.logMessages';
 
     public const MAX_CONTENT_LENGTH = 2000;
 

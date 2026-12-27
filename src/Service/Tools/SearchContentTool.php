@@ -11,7 +11,7 @@ use Shopware\Core\System\SalesChannel\SalesChannelContext;
 /**
  * Agent tool "search_content": best matching passages of the shop's indexed content pages for a customer
  * question, in the customer language or else in the configured fallback languages (topK, minScore and
- * fallbackLanguageIds from AiChat.config.*).
+ * fallbackLanguageIds from AiChatPlugin.config.*).
  */
 final class SearchContentTool implements ToolInterface
 {

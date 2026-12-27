@@ -3,7 +3,7 @@
 namespace AiChat\Service\Tools;
 
 /**
- * Shop owner's mapping "generic term => category ids" (system config AiChat.config.categoryMapping, JSON object).
+ * Shop owner's mapping "generic term => category ids" (system config AiChatPlugin.config.categoryMapping, JSON object).
  * Invalid values yield no entries, invalid parts of single entries are skipped; ids are kept as given.
  * $problem is a short hint for the log (never contains values).
  */

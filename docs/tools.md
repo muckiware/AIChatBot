@@ -256,7 +256,7 @@ nach der Suche genauso:
 
 ### Zuordnung `categoryMapping`
 
-System-Konfiguration `AiChat.config.categoryMapping` je Sales Channel, JSON-Objekt
+System-Konfiguration `AiChatPlugin.config.categoryMapping` je Sales Channel, JSON-Objekt
 `{"Grills": ["<hex>"], "Kaffee": ["<hex>", "<hex>"]}`.
 
 - Treffer: Schlüssel und Begriff (getrimmt, Groß-/Kleinschreibung egal) enthalten einander
@@ -405,11 +405,12 @@ mit Quelle (Design-Entscheidungen D5, D7).
 
 | Schlüssel | Standard | Zulässig | Sonst |
 |---|---|---|---|
-| `AiChat.config.topK` | 5 | ganze Zahl 1–20 (auch als Zahl-String) | Standard |
-| `AiChat.config.minScore` | 0,5 | Zahl 0–1 (auch als Zahl-String) | Standard |
-| `AiChat.config.fallbackLanguageIds` | `[Defaults::LANGUAGE_SYSTEM]` | JSON-Liste von Hex-Sprach-IDs (oder bereits gelesene Liste) | ungültige Einträge und Dubletten entfallen; leer/unlesbar → System-Standardsprache |
+| `AiChatPlugin.config.topK` | 5 | ganze Zahl 1–20 (auch als Zahl-String) | Standard |
+| `AiChatPlugin.config.minScore` | 0,5 | Zahl 0–1 (auch als Zahl-String) | Standard |
+| `AiChatPlugin.config.fallbackLanguageIds` | `[Defaults::LANGUAGE_SYSTEM]` | JSON-Liste von Hex-Sprach-IDs (oder bereits gelesene Liste) | ungültige Einträge und Dubletten entfallen; leer/unlesbar → System-Standardsprache |
 
-Task 5.1 übernimmt die Werte in `AiChatSettings` und `config.xml`.
+Die Felder stehen in `config.xml` (Karte „Index“); gelesen werden sie weiter von
+`ContentSearchSettingsProvider`, nicht von `AiChatSettings` (siehe `docs/settings.md`).
 
 ### Ablauf (`PluginContentRetriever`)
 

@@ -1,0 +1,224 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Plugin configuration (Task 5.1). Shopware stores the values under "AiChatPlugin.config.<name>"
+    (prefix = Bundle::getName(), see docs/settings.md). Every field can be set per sales channel in the
+    administration (sw-extension-config is sales-channel-switchable). Cards only (no tabs) so the file is
+    valid for the config.xsd of 6.6 and 6.7.
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/shopware/shopware/trunk/src/Core/System/SystemConfig/Schema/config.xsd">
+    <card>
+        <title>Endpoint</title>
+        <title lang="de-DE">Endpunkt</title>
+
+        <input-field type="url">
+            <name>llmBaseUrl</name>
+            <label>Base URL of the OpenAI-compatible endpoint</label>
+            <label lang="de-DE">Basis-URL des OpenAI-kompatiblen Endpunkts</label>
+            <placeholder>https://llm.example.com/v1</placeholder>
+            <placeholder lang="de-DE">https://llm.example.com/v1</placeholder>
+            <helpText>Used for chat and embeddings. Only https:// is accepted; without a valid URL the bot counts as not configured and stays off.</helpText>
+            <helpText lang="de-DE">Gilt für Chat und Embeddings. Nur https:// ist zulässig; ohne gültige URL gilt der Bot als nicht konfiguriert und bleibt aus.</helpText>
+        </input-field>
+
+        <input-field type="password">
+            <name>llmApiKey</name>
+            <label>API key</label>
+            <label lang="de-DE">API-Schlüssel</label>
+            <helpText>Stored unencrypted in the system configuration of the database, like every plugin setting, and only sent to the endpoint above (Authorization header). It is never written to logs, the chat log, answers or error messages and never sent to the browser of the shop.</helpText>
+            <helpText lang="de-DE">Wird wie jede Plugin-Einstellung unverschlüsselt in der System-Konfiguration der Datenbank gespeichert und nur an den Endpunkt oben gesendet (Header Authorization). Er erscheint nie in Logs, im Chat-Protokoll, in Antworten oder Fehlermeldungen und wird nie an den Browser des Shops geschickt.</helpText>
+        </input-field>
+
+        <input-field type="text">
+            <name>llmModel</name>
+            <label>Chat model</label>
+            <label lang="de-DE">Chat-Modell</label>
+            <helpText>Model name as the endpoint expects it.</helpText>
+            <helpText lang="de-DE">Modellname, wie ihn der Endpunkt erwartet.</helpText>
+        </input-field>
+
+        <input-field type="text">
+            <name>embeddingModel</name>
+            <label>Embedding model</label>
+            <label lang="de-DE">Embedding-Modell</label>
+            <defaultValue>bge-m3</defaultValue>
+            <helpText>Changing the model requires a new index of the content pages.</helpText>
+            <helpText lang="de-DE">Nach einem Wechsel des Modells muss der Inhalt neu indexiert werden.</helpText>
+        </input-field>
+
+        <input-field type="int">
+            <name>embeddingDimensions</name>
+            <label>Embedding dimensions</label>
+            <label lang="de-DE">Embedding-Dimensionen</label>
+            <defaultValue>1024</defaultValue>
+            <min>0</min>
+            <helpText>Length of the vectors of the embedding model; 0 skips the check.</helpText>
+            <helpText lang="de-DE">Länge der Vektoren des Embedding-Modells; 0 schaltet die Prüfung ab.</helpText>
+        </input-field>
+
+        <input-field type="int">
+            <name>embeddingBatchSize</name>
+            <label>Embedding batch size</label>
+            <label lang="de-DE">Embedding-Stapelgröße</label>
+            <defaultValue>16</defaultValue>
+            <min>1</min>
+            <helpText>Number of text chunks per embedding request.</helpText>
+            <helpText lang="de-DE">Anzahl Textabschnitte je Embedding-Anfrage.</helpText>
+        </input-field>
+    </card>
+
+    <card>
+        <title>Behaviour</title>
+        <title lang="de-DE">Verhalten</title>
+
+        <input-field type="textarea">
+            <name>systemPrompt</name>
+            <label>System prompt</label>
+            <label lang="de-DE">System-Prompt</label>
+            <helpText>Own instructions for the assistant. Empty uses the built-in prompt.</helpText>
+            <helpText lang="de-DE">Eigene Anweisungen an den Assistenten. Leer: Der eingebaute Prompt gilt.</helpText>
+        </input-field>
+
+        <input-field type="float">
+            <name>temperature</name>
+            <label>Temperature</label>
+            <label lang="de-DE">Temperatur</label>
+            <defaultValue>0.2</defaultValue>
+            <min>0</min>
+            <max>2</max>
+            <step>0.1</step>
+            <helpText>0 to 2; low values give more predictable answers. Other values fall back to 0.2.</helpText>
+            <helpText lang="de-DE">0 bis 2; niedrige Werte geben vorhersehbarere Antworten. Andere Werte gelten als 0,2.</helpText>
+        </input-field>
+
+        <input-field type="int">
+            <name>maxSteps</name>
+            <label>Maximum steps per answer</label>
+            <label lang="de-DE">Höchstzahl Schritte je Antwort</label>
+            <defaultValue>6</defaultValue>
+            <min>1</min>
+            <max>10</max>
+            <helpText>Model calls per customer message, 1 to 10. Other values fall back to 6.</helpText>
+            <helpText lang="de-DE">Modellaufrufe je Kundennachricht, 1 bis 10. Andere Werte gelten als 6.</helpText>
+        </input-field>
+
+        <input-field type="int">
+            <name>timeBudgetSeconds</name>
+            <label>Time budget per answer (seconds)</label>
+            <label lang="de-DE">Zeitbudget je Antwort (Sekunden)</label>
+            <defaultValue>30</defaultValue>
+            <min>1</min>
+            <helpText>At least 1. Other values fall back to 30.</helpText>
+            <helpText lang="de-DE">Mindestens 1. Andere Werte gelten als 30.</helpText>
+        </input-field>
+
+        <input-field type="int">
+            <name>dailyTokenBudget</name>
+            <label>Daily token budget</label>
+            <label lang="de-DE">Tages-Token-Budget</label>
+            <defaultValue>200000</defaultValue>
+            <min>0</min>
+            <helpText>Prompt and completion tokens of all conversations of the sales channel per day. 0 means no limit; negative values fall back to 200000.</helpText>
+            <helpText lang="de-DE">Prompt- und Completion-Token aller Gespräche des Sales Channels je Tag. 0 bedeutet keine Grenze; negative Werte gelten als 200000.</helpText>
+        </input-field>
+
+        <input-field type="textarea">
+            <name>categoryMapping</name>
+            <label>Category mapping (JSON)</label>
+            <label lang="de-DE">Kategorie-Zuordnung (JSON)</label>
+            <placeholder>{"Grills": ["category id"]}</placeholder>
+            <placeholder lang="de-DE">{"Grills": ["Kategorie-ID"]}</placeholder>
+            <helpText>JSON object "term => list of category ids". These categories are suggested first for a matching term.</helpText>
+            <helpText lang="de-DE">JSON-Objekt „Begriff => Liste von Kategorie-IDs“. Diese Kategorien werden bei passendem Begriff zuerst vorgeschlagen.</helpText>
+        </input-field>
+    </card>
+
+    <card>
+        <title>Index</title>
+        <title lang="de-DE">Index</title>
+
+        <input-field type="int">
+            <name>topK</name>
+            <label>Passages per content search</label>
+            <label lang="de-DE">Textstellen je Inhaltssuche</label>
+            <defaultValue>5</defaultValue>
+            <min>1</min>
+            <max>20</max>
+            <helpText>1 to 20. Other values fall back to 5.</helpText>
+            <helpText lang="de-DE">1 bis 20. Andere Werte gelten als 5.</helpText>
+        </input-field>
+
+        <input-field type="float">
+            <name>minScore</name>
+            <label>Minimum similarity</label>
+            <label lang="de-DE">Mindest-Ähnlichkeit</label>
+            <defaultValue>0.5</defaultValue>
+            <min>0</min>
+            <max>1</max>
+            <step>0.05</step>
+            <helpText>0 to 1; passages below are not used. Other values fall back to 0.5.</helpText>
+            <helpText lang="de-DE">0 bis 1; Textstellen darunter werden nicht verwendet. Andere Werte gelten als 0,5.</helpText>
+        </input-field>
+
+        <input-field type="text">
+            <name>fallbackLanguageIds</name>
+            <label>Fallback language ids (JSON list)</label>
+            <label lang="de-DE">Ausweichsprachen (JSON-Liste von IDs)</label>
+            <placeholder>["2fbb5fe2e29a4d70aa5854ce7ce3e20b"]</placeholder>
+            <placeholder lang="de-DE">["2fbb5fe2e29a4d70aa5854ce7ce3e20b"]</placeholder>
+            <helpText>Searched when nothing is found in the customer language. Empty means the system default language.</helpText>
+            <helpText lang="de-DE">Werden durchsucht, wenn in der Kundensprache nichts gefunden wird. Leer bedeutet die System-Standardsprache.</helpText>
+        </input-field>
+    </card>
+
+    <card>
+        <title>Operation</title>
+        <title lang="de-DE">Betrieb</title>
+
+        <input-field type="bool">
+            <name>enabled</name>
+            <label>Chatbot active</label>
+            <label lang="de-DE">Chatbot aktiv</label>
+            <defaultValue>false</defaultValue>
+            <helpText>Off after installation. Switch on once the endpoint is configured.</helpText>
+            <helpText lang="de-DE">Nach der Installation aus. Erst einschalten, wenn der Endpunkt konfiguriert ist.</helpText>
+        </input-field>
+
+        <input-field type="bool">
+            <name>consentRequired</name>
+            <label>Require consent before the chat</label>
+            <label lang="de-DE">Zustimmung vor dem Chat verlangen</label>
+            <defaultValue>false</defaultValue>
+            <helpText>The chat only starts after the customer has given consent in the cookie settings.</helpText>
+            <helpText lang="de-DE">Der Chat startet erst, wenn der Kunde in den Cookie-Einstellungen zugestimmt hat.</helpText>
+        </input-field>
+
+        <input-field type="bool">
+            <name>logMessages</name>
+            <label>Store message texts</label>
+            <label lang="de-DE">Nachrichtentexte speichern</label>
+            <defaultValue>false</defaultValue>
+            <helpText>Always stored: per conversation a SHA-256 hash of the widget session (never the session id itself), language, token counts and times; per message the role and tool name; per tool call tool, number of results, duration and status. Only when switched on: the message texts (max. 2,000 characters) and the tool arguments. Never stored: IP address in plain text (the rate limit only keeps a hash of session and IP) and API key. Everything is deleted after the retention period.</helpText>
+            <helpText lang="de-DE">Immer gespeichert: je Gespräch ein SHA-256-Hash der Widget-Sitzung (nie die Sitzungs-ID selbst), Sprache, Token-Zahlen und Zeiten; je Nachricht Rolle und Werkzeugname; je Werkzeugaufruf Werkzeug, Trefferzahl, Dauer und Status. Nur wenn eingeschaltet: die Nachrichtentexte (höchstens 2.000 Zeichen) und die Werkzeug-Argumente. Nie gespeichert: IP-Adresse im Klartext (das Rate-Limit hält nur einen Hash aus Sitzung und IP) und API-Schlüssel. Alles wird nach der Aufbewahrungsdauer gelöscht.</helpText>
+        </input-field>
+
+        <input-field type="int">
+            <name>retentionDays</name>
+            <label>Retention period (days)</label>
+            <label lang="de-DE">Aufbewahrungsdauer (Tage)</label>
+            <defaultValue>30</defaultValue>
+            <min>1</min>
+            <helpText>Logged conversations are deleted daily once their last activity is older. At least 1; other values fall back to 30.</helpText>
+            <helpText lang="de-DE">Protokollierte Gespräche werden täglich gelöscht, wenn ihre letzte Aktivität älter ist. Mindestens 1; andere Werte gelten als 30.</helpText>
+        </input-field>
+
+        <input-field type="bool">
+            <name>dropDataOnUninstall</name>
+            <label>Delete data on uninstall</label>
+            <label lang="de-DE">Daten bei Deinstallation löschen</label>
+            <defaultValue>false</defaultValue>
+            <helpText>When switched on, uninstalling the plugin removes its own data (content index and chat log).</helpText>
+            <helpText lang="de-DE">Wenn eingeschaltet, entfernt die Deinstallation die eigenen Daten des Plugins (Inhaltsindex und Chat-Protokoll).</helpText>
+        </input-field>
+    </card>
+</config>

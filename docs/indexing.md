@@ -45,8 +45,9 @@
 
 ## Konfiguration (`EmbeddingConfigProvider`, je Sales Channel)
 
-`AiChat.config.llmBaseUrl` (Pflicht), `llmApiKey` (''), `embeddingModel` (`bge-m3`),
-`embeddingDimensions` (1024), `embeddingBatchSize` (16). Die Felder folgen in Task 5.1 (`config.xml`).
+`AiChatPlugin.config.llmBaseUrl` (Pflicht), `llmApiKey` (''), `embeddingModel` (`bge-m3`),
+`embeddingDimensions` (1024), `embeddingBatchSize` (16). Die Felder stehen in `config.xml` (Karte
+„Endpunkt“), Präfix und Herleitung in `docs/settings.md`.
 
 ## Service-Registrierung
 
