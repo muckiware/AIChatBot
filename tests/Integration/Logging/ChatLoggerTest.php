@@ -180,6 +180,25 @@ final class ChatLoggerTest extends TestCase
         self::assertNull($this->toolCall($sessionId)['arguments'], 'Auch die Argumente bleiben beim anderen Sales Channel leer.');
     }
 
+    public function testLogMessageGibtDieIdDerNachrichtFuerDenWerkzeugaufrufZurueck(): void
+    {
+        $sessionId = $this->logger->startSession($this->salesChannelId, 'widget-' . Uuid::randomHex(), null);
+
+        $first = $this->logger->logMessage($sessionId, 'assistant', null, null);
+        $second = $this->logger->logMessage($sessionId, 'tool', null, 'search_products');
+
+        self::assertTrue(Uuid::isValid($first), 'logMessage gibt eine Hex-ID zurück.');
+        self::assertNotSame($first, $second, 'Jede Nachricht erhält eine eigene ID.');
+        self::assertSame(
+            'tool',
+            $this->connection->fetchOne('SELECT role FROM ai_chat_message WHERE id = ?', [Uuid::fromHexToBytes($second)]),
+            'Die zurückgegebene ID ist die der angelegten Zeile in ai_chat_message.'
+        );
+
+        $this->logger->logToolCall($sessionId, $second, 'search_products', null, 2, 30, 'ok');
+        self::assertSame($second, $this->toolCall($sessionId)['message'], 'Der Werkzeugaufruf verweist auf die zurückgegebene ID.');
+    }
+
     public function testAddUsageAddiertDieToken(): void
     {
         $sessionId = $this->logger->startSession($this->salesChannelId, 'widget-' . Uuid::randomHex(), null);

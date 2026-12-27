@@ -13,7 +13,8 @@ use Shopware\Core\System\SystemConfig\SystemConfigService;
  * The widget session is recognised by the SHA-256 hash of its id; the id itself is never stored.
  * Message contents and tool arguments are only stored when AiChat.config.logMessages is enabled
  * for the sales channel of the session (acceptance criterion A7); role, tool name, result count,
- * duration and status are always stored. Nothing is written to a PSR logger. Times are UTC.
+ * duration and status are always stored. logMessage() returns the id of the message row, which
+ * logToolCall() takes as message id. Nothing is written to a PSR logger. Times are UTC.
  */
 final readonly class ChatLogger
 {
@@ -55,17 +56,21 @@ final readonly class ChatLogger
         return $id;
     }
 
-    public function logMessage(string $sessionId, string $role, ?string $content, ?string $toolName): void
+    /** Stores one message of the turn; returns the hex id of the row in ai_chat_message (for logToolCall). */
+    public function logMessage(string $sessionId, string $role, ?string $content, ?string $toolName): string
     {
+        $id = Uuid::randomHex();
         $storeContent = $content !== null && $this->contentAllowed($sessionId);
         $this->connection->insert('ai_chat_message', [
-            'id' => Uuid::randomBytes(),
+            'id' => Uuid::fromHexToBytes($id),
             'session_id' => Uuid::fromHexToBytes($sessionId),
             'role' => mb_substr($role, 0, 16),
             'content' => $storeContent ? mb_substr($content, 0, self::MAX_CONTENT_LENGTH) : null,
             'tool_name' => $toolName === null ? null : mb_substr($toolName, 0, 64),
             'created_at' => $this->now(),
         ]);
+
+        return $id;
     }
 
     /** @param array<string, mixed>|null $arguments */
