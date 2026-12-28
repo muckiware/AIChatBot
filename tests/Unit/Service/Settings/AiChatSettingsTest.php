@@ -51,6 +51,7 @@ final class AiChatSettingsTest extends TestCase
         self::assertFalse($settings->dropDataOnUninstall);
         self::assertSame(AddressForm::Sie, $settings->addressForm, 'Ohne Einstellung siezt der Bot.');
         self::assertSame('', $settings->contactUrl, 'Ohne Angabe gibt es keinen Kontaktweg.');
+        self::assertSame(25, $settings->rateLimitPerMinute, 'Standard: 25 Anfragen je Minute und Sales Channel.');
     }
 
     /** @return iterable<string, array{mixed, string}> */
@@ -74,6 +75,26 @@ final class AiChatSettingsTest extends TestCase
         $this->set('contactUrl', $value, self::SHOP_A);
 
         self::assertSame($expected, $this->settings(self::SHOP_A)->contactUrl);
+    }
+
+    /** @return iterable<string, array{mixed, int}> */
+    public static function rateLimits(): iterable
+    {
+        yield 'Standard' => [null, 25];
+        yield '0 schaltet ab' => [0, 0];
+        yield '30' => [30, 30];
+        yield 'als Text' => ['12', 12];
+        yield 'negativ' => [-1, 25];
+        yield 'Bruch' => [2.5, 25];
+        yield 'Text' => ['viele', 25];
+    }
+
+    #[DataProvider('rateLimits')]
+    public function testRateLimitJeSalesChannel(mixed $value, int $expected): void
+    {
+        $this->set('rateLimitPerMinute', $value, self::SHOP_A);
+
+        self::assertSame($expected, $this->settings(self::SHOP_A)->rateLimitPerMinute);
     }
 
     /** @return iterable<string, array{mixed, AddressForm}> */

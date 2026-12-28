@@ -6,8 +6,9 @@ use Doctrine\DBAL\Connection;
 use Psr\Log\LoggerInterface;
 
 /**
- * Fixed window of 60 seconds per session and client IP, counted in ai_chat_rate_limit. The bucket
- * key is the SHA-256 hash of "session id|IP"; session id and IP are never stored or logged.
+ * Fixed windows of 60 seconds, counted in ai_chat_rate_limit: per session and client IP (bucket key
+ * SHA-256 of "session id|IP", limit 10) and per sales channel (bucket key SHA-256 of
+ * "sales-channel|<id>", limit from the settings). Session id, IP and sales channel id are never stored or logged.
  * Counting and checking happen in one transaction with the row locked (SELECT … FOR UPDATE), so
  * concurrent requests of the same bucket are counted one after another. Times are stored in UTC.
  */
@@ -29,19 +30,35 @@ final readonly class RateLimiter
     ) {
     }
 
-    /** Counts one request per call; false when the limit of the current window is reached. */
+    /** Counts one request per call; false when the session limit of the current window is reached. */
     public function isAllowed(string $sessionId, string $clientIp): bool
     {
-        $bucketKey = hash('sha256', $sessionId . '|' . $clientIp);
-        $now = $this->clock->now();
+        return $this->count(hash('sha256', $sessionId . '|' . $clientIp), $this->limit, 'AiChat rate limit reached');
+    }
 
+    /**
+     * Counts one request of the sales channel per call (all sessions together); false when the limit of the
+     * current window is reached. A limit of 0 switches the check off (nothing is counted).
+     */
+    public function isAllowedForSalesChannel(string $salesChannelId, int $limitPerMinute): bool
+    {
+        if ($limitPerMinute <= 0) {
+            return true;
+        }
+
+        return $this->count(hash('sha256', 'sales-channel|' . $salesChannelId), $limitPerMinute, 'AiChat sales channel rate limit reached');
+    }
+
+    private function count(string $bucketKey, int $limit, string $rejectionMessage): bool
+    {
+        $now = $this->clock->now();
         $count = $this->connection->transactional(
             fn (Connection $connection): int => $this->countRequest($connection, $bucketKey, $now)
         );
-        if ($count <= $this->limit) {
+        if ($count <= $limit) {
             return true;
         }
-        $this->logger->info('AiChat rate limit reached');
+        $this->logger->info($rejectionMessage);
 
         return false;
     }

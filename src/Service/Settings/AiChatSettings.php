@@ -25,12 +25,15 @@ final readonly class AiChatSettings
 
     public const DEFAULT_DAILY_TOKEN_BUDGET = 200000;
 
+    public const DEFAULT_RATE_LIMIT_PER_MINUTE = 25;
+
     /**
      * @param string $llmBaseUrl       URL accepted by EndpointUrl, without trailing slash, or '' (not configured)
      * @param int    $maxSteps         1 to 10
      * @param int    $dailyTokenBudget at least 0; 0 means no daily budget (BudgetGuard)
      * @param string $systemPrompt     shop owner's prompt, '' means the built-in prompt
      * @param string $contactUrl       contact page (http/https) or mailto: address the bot may name, '' means none (ContactUrl)
+     * @param int    $rateLimitPerMinute requests per minute of the whole sales channel, at least 0; 0 means no limit
      */
     public function __construct(
         public bool $enabled,
@@ -46,6 +49,7 @@ final readonly class AiChatSettings
         public bool $dropDataOnUninstall,
         public AddressForm $addressForm = AddressForm::Sie,
         public string $contactUrl = '',
+        public int $rateLimitPerMinute = self::DEFAULT_RATE_LIMIT_PER_MINUTE,
     ) {
     }
 

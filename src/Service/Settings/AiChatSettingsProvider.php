@@ -37,6 +37,7 @@ final class AiChatSettingsProvider
             self::flag($value('dropDataOnUninstall')),
             AddressForm::fromConfig($value('addressForm')),
             ContactUrl::normalize($value('contactUrl')),
+            self::wholeNumber($value('rateLimitPerMinute'), 0, \PHP_INT_MAX, AiChatSettings::DEFAULT_RATE_LIMIT_PER_MINUTE),
         );
     }
 

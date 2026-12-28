@@ -34,6 +34,10 @@ final class RateLimiterTest extends TestCase
 
     private string $sessionId;
 
+    private const SALES_CHANNEL = '0195cce0723e7128be4e1133c729e679';
+
+    private const OTHER_SALES_CHANNEL = '98432def39fc4624b33213a56b8c944d';
+
     /** @var list<string> */
     private array $usedKeys = [];
 
@@ -133,6 +137,64 @@ final class RateLimiterTest extends TestCase
         self::assertStringNotContainsString($this->sessionId, $log, 'Keine Sitzungs-ID im Log.');
         self::assertStringNotContainsString(self::IP, $log, 'Keine IP im Log.');
         self::assertStringNotContainsString(hash('sha256', $this->sessionId . '|' . self::IP), $log, 'Kein Hash im Log.');
+    }
+
+    public function testFuenfundzwanzigAnfragenJeSalesChannelSindErlaubtDieSechsundzwanzigsteNicht(): void
+    {
+        $limiter = $this->limiter();
+
+        for ($i = 1; $i <= 25; ++$i) {
+            self::assertTrue($this->askSalesChannel($limiter, self::SALES_CHANNEL, 25), "Anfrage {$i} des Sales Channels ist erlaubt.");
+        }
+
+        self::assertFalse($this->askSalesChannel($limiter, self::SALES_CHANNEL, 25), 'Die 26. Anfrage ist nicht erlaubt.');
+        self::assertSame('AiChat sales channel rate limit reached', $this->logger->records[0]['message'] ?? null);
+        self::assertStringNotContainsString(self::SALES_CHANNEL, serialize($this->logger->records), 'Keine Sales-Channel-ID im Log.');
+    }
+
+    public function testAndererSalesChannelHatEinenEigenenZaehler(): void
+    {
+        $limiter = $this->limiter();
+        for ($i = 0; $i < 26; ++$i) {
+            $this->askSalesChannel($limiter, self::SALES_CHANNEL, 25);
+        }
+        self::assertFalse($this->askSalesChannel($limiter, self::SALES_CHANNEL, 25), 'Der Zähler des Sales Channels ist erschöpft.');
+
+        self::assertTrue($this->askSalesChannel($limiter, self::OTHER_SALES_CHANNEL, 25), 'Ein anderer Sales Channel hat einen eigenen Zähler.');
+        self::assertTrue($this->ask($limiter, $this->sessionId, self::IP), 'Das Sitzungslimit zählt getrennt vom Limit des Sales Channels.');
+    }
+
+    public function testNullSchaltetDasLimitJeSalesChannelAb(): void
+    {
+        $limiter = $this->limiter();
+
+        for ($i = 1; $i <= 40; ++$i) {
+            self::assertTrue($this->askSalesChannel($limiter, self::SALES_CHANNEL, 0), "Mit 0 ist Anfrage {$i} erlaubt.");
+        }
+        self::assertSame(0, (int) $this->connection->fetchOne(
+            'SELECT COUNT(*) FROM ai_chat_rate_limit WHERE bucket_key = ?',
+            [hash('sha256', 'sales-channel|' . self::SALES_CHANNEL)]
+        ), 'Mit 0 wird nichts gezählt.');
+    }
+
+    public function testSchluesselDesSalesChannelsIstEinHashOhneIp(): void
+    {
+        $limiter = $this->limiter();
+        $this->askSalesChannel($limiter, self::SALES_CHANNEL, 25);
+        $this->askSalesChannel($limiter, self::SALES_CHANNEL, 25);
+
+        $count = $this->connection->fetchOne(
+            'SELECT `count` FROM ai_chat_rate_limit WHERE bucket_key = ?',
+            [hash('sha256', 'sales-channel|' . self::SALES_CHANNEL)]
+        );
+        self::assertSame('2', (string) $count, 'Der Zähler steht unter dem Hash aus der Sales-Channel-ID.');
+    }
+
+    private function askSalesChannel(RateLimiter $limiter, string $salesChannelId, int $limit): bool
+    {
+        $this->usedKeys[] = hash('sha256', 'sales-channel|' . $salesChannelId);
+
+        return $limiter->isAllowedForSalesChannel($salesChannelId, $limit);
     }
 
     private function limiter(): RateLimiter

@@ -28,7 +28,8 @@ HTTP 400 als JSON-Fehler der Store-API, kein SSE).
    Anrede `addressForm` bestimmen die Meldungen der Fehler, seit Task 5.5 auch die von `INVALID_INPUT`).
 2. Eingabe prüfen (`AiChatRequest::fromRequest`) → sonst `INVALID_INPUT`, 400.
 3. `enabled` falsch oder kein gültiger Endpunkt → `DISABLED`.
-4. `RateLimiter::isAllowed(sessionId, clientIp)` → sonst `RATE_LIMIT`.
+4. `RateLimiter::isAllowedForSalesChannel(salesChannelId, rateLimitPerMinute)` (seit Task 5.6a), danach
+   `RateLimiter::isAllowed(sessionId, clientIp)` → sonst `RATE_LIMIT` (siehe „Zwei Rate-Limits“).
 5. `BudgetGuard::isExceeded(salesChannelId, dailyTokenBudget)` → sonst `BUDGET_EXCEEDED` mit eigenem Text
    (`AgentErrorCode::dailyBudgetMessage()`, seit Task 5.6a, siehe unten).
 6. `ChatTurnRunner::start()`: `ChatLogger::startSession()`, dann `recentTurns(…, 6)` (vor dem Loggen
@@ -96,13 +97,30 @@ Nach jedem Ereignis werden Ausgabepuffer und System-Puffer geleert (`ob_flush()`
 
 Jeder Strom endet mit genau einem `done` oder einem `error`.
 
+### Zwei Rate-Limits (seit Task 5.6a)
+
+Befund der End-to-End-Prüfung (`docs/e2e-checklist.md`, Prüfung 10 und offener Punkt 2): Der Endpunkt
+(Mittwald) erlaubt je Schlüssel 30 Aufrufe pro Minute; darüber endete ein Zug mit `PROVIDER_UNAVAILABLE`.
+Das bisherige Limit galt nur je Sitzung. Beide Limits nutzen dasselbe feste Fenster von 60 s in
+`ai_chat_rate_limit` (eine Zeile je Schlüssel, Zählen und Prüfen in einer Transaktion mit `FOR UPDATE`):
+
+| Limit | Schlüssel (`bucket_key`) | Grenze | Logzeile bei Ablehnung |
+|---|---|---|---|
+| je Sales Channel, zuerst | SHA-256 von `sales-channel\|<Sales-Channel-ID>` (keine IP) | `rateLimitPerMinute`, Standard 25; 0 = aus (es wird nichts gezählt) | `AiChat sales channel rate limit reached` |
+| je Sitzung und IP | SHA-256 von `<Sitzungs-ID>\|<IP>` | 10 | `AiChat rate limit reached` |
+
+Jede Anfrage zählt im Sales Channel, auch wenn sie danach am Sitzungslimit scheitert; eine am
+Sales-Channel-Limit abgelehnte Anfrage zählt in der Sitzung nicht. Ein Zug braucht ein bis vier
+Modellaufrufe plus je `search_content` ein Embedding; 25 Fragen je Minute können darum über 30 Aufrufe
+liegen. Der Standard begrenzt die Last, garantiert aber nicht, dass das Endpunkt-Limit nie greift.
+
 ### Fehlercodes und Statuscodes
 
 | Code | HTTP | Herkunft |
 |---|---|---|
 | `INVALID_INPUT` | 400 | Route, vor allem anderen |
 | `DISABLED` | 200 | Route: `enabled` aus oder kein gültiger Endpunkt (`EndpointUrl`) |
-| `RATE_LIMIT` | 200 | Route: mehr als 10 Anfragen je Sitzung und IP in 60 s |
+| `RATE_LIMIT` | 200 | Route: mehr als `rateLimitPerMinute` (Standard 25) Anfragen im Sales Channel oder mehr als 10 je Sitzung und IP in 60 s |
 | `BUDGET_EXCEEDED` | 200 | Route (Tagesbudget erreicht) oder Agent (Tokenbudget des Zugs verbraucht) |
 
 **Zwei Texte für `BUDGET_EXCEEDED` (seit Task 5.6a):** Befund der End-to-End-Prüfung (`docs/e2e-checklist.md`,

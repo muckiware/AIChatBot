@@ -97,7 +97,7 @@ final class AiChatRouteTest extends TestCase
         if ($this->productIds !== []) {
             $this->repository('product.repository')->delete(array_map(static fn (string $id): array => ['id' => $id], $this->productIds), $context);
         }
-        foreach (['enabled', 'llmBaseUrl', 'llmApiKey', 'llmModel', 'dailyTokenBudget', 'logMessages', 'timeBudgetSeconds', 'addressForm'] as $field) {
+        foreach (['enabled', 'llmBaseUrl', 'llmApiKey', 'llmModel', 'dailyTokenBudget', 'logMessages', 'timeBudgetSeconds', 'addressForm', 'rateLimitPerMinute'] as $field) {
             $this->systemConfig->set(self::PREFIX . $field, null, $this->salesChannelId);
         }
         $this->repository('sales_channel.repository')->delete([['id' => $this->salesChannelId]], $context);
@@ -318,6 +318,33 @@ final class AiChatRouteTest extends TestCase
         self::assertSame(200, $response->getStatusCode());
         $this->assertSingleError($response, 'RATE_LIMIT');
         self::assertSame(10, self::$llm->callCount(), 'Die elfte Anfrage erreicht das Modell nicht.');
+    }
+
+    public function testSechsundzwanzigsteAnfrageVerschiedenerSitzungenImSalesChannelLiefertRateLimit(): void
+    {
+        $this->enable(logMessages: false);
+        self::$llm->script(array_fill(0, 25, ScriptedStep::text('Antwort')));
+
+        for ($i = 1; $i <= 25; ++$i) {
+            $events = $this->events($this->post(['sessionId' => Uuid::randomHex(), 'message' => 'Frage ' . $i]));
+            self::assertSame('done', end($events)['event'] ?? null, 'Anfrage ' . $i . ' (eigene Sitzung) ist erlaubt.');
+        }
+        $response = $this->post(['sessionId' => Uuid::randomHex(), 'message' => 'Frage 26']);
+
+        $this->assertSingleError($response, 'RATE_LIMIT');
+        self::assertSame(25, self::$llm->callCount(), 'Die 26. Anfrage erreicht das Modell nicht.');
+    }
+
+    public function testRateLimitNullSchaltetDasLimitJeSalesChannelAb(): void
+    {
+        $this->enable(logMessages: false);
+        $this->systemConfig->set(self::PREFIX . 'rateLimitPerMinute', 0, $this->salesChannelId);
+        self::$llm->script(array_fill(0, 26, ScriptedStep::text('Antwort')));
+
+        for ($i = 1; $i <= 26; ++$i) {
+            $events = $this->events($this->post(['sessionId' => Uuid::randomHex(), 'message' => 'Frage ' . $i]));
+            self::assertSame('done', end($events)['event'] ?? null, 'Mit 0 ist Anfrage ' . $i . ' erlaubt.');
+        }
     }
 
     public function testVerbrauchtesTagesbudgetLiefertBudgetExceeded(): void

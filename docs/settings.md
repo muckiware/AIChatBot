@@ -60,6 +60,7 @@ Aufruf in `sw-system-config/index.js` 6.7 `:477-478`, 6.6 `:255-256`). Ein Snipp
 | | `minScore` | float | 0,5 | `ContentSearchSettingsProvider` (0–1) |
 | | `fallbackLanguageIds` | text (JSON-Liste) | – (System-Standardsprache) | `ContentSearchSettingsProvider` |
 | Betrieb | `enabled` | bool | falsch | `AiChatSettingsProvider` |
+| | `rateLimitPerMinute` | int | 25 | `AiChatSettingsProvider` → Route (`RateLimiter::isAllowedForSalesChannel()`, seit Task 5.6a) |
 | | `consentRequired` | bool | falsch | `AiChatSettingsProvider` |
 | | `logMessages` | bool | falsch | `ChatLogger` |
 | | `retentionDays` | int | 30 | `RetentionCleaner` |
@@ -79,6 +80,7 @@ Liest jeden Wert mit `SystemConfigService::get(<Präfix><Feld>, $salesChannelId)
 | `maxSteps` | ganze Zahl 1–10 | 6 |
 | `timeBudgetSeconds` | ganze Zahl ≥ 1 | 30 |
 | `dailyTokenBudget` | ganze Zahl ≥ 0 (0 = kein Tagesbudget, wie `BudgetGuard`) | 200000 |
+| `rateLimitPerMinute` | ganze Zahl ≥ 0 (0 = kein Limit je Sales Channel) | 25 |
 | `addressForm` | `'sie'` oder `'du'` (getrimmt, Groß-/Kleinschreibung egal) → Enum `AddressForm` (`AddressForm::fromConfig()`) | `AddressForm::Sie` |
 | `contactUrl` | `ContactUrl::normalize()`: getrimmt; `https://`/`http://` mit Host (`FILTER_VALIDATE_URL`) oder `mailto:<…@…>` | `''` = kein Kontaktweg |
 

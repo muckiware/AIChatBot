@@ -47,7 +47,9 @@ final readonly class AiChatRoute
         if (!$settings->enabled || !$settings->isConfigured()) {
             return $this->reject(AgentErrorCode::Disabled, AgentErrorCode::Disabled->message($language, $settings->addressForm));
         }
-        if (!$this->rateLimiter->isAllowed($input->sessionId, (string) $request->getClientIp())) {
+        // The endpoint limits calls per key (e.g. 30 per minute): first the limit of the whole sales channel.
+        if (!$this->rateLimiter->isAllowedForSalesChannel($salesChannelId, $settings->rateLimitPerMinute)
+            || !$this->rateLimiter->isAllowed($input->sessionId, (string) $request->getClientIp())) {
             return $this->reject(AgentErrorCode::RateLimit, AgentErrorCode::RateLimit->message($language, $settings->addressForm));
         }
         if ($this->budgetGuard->isExceeded($salesChannelId, $settings->dailyTokenBudget)) {
