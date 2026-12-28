@@ -33,6 +33,22 @@ final readonly class SalesChannelOption
         if (!\is_string($value) || trim($value) === '') {
             throw new \InvalidArgumentException('Die Option --sales-channel=<id> ist Pflicht.');
         }
+
+        return $this->check($value);
+    }
+
+    /**
+     * The same check for a sales channel id given as argument (e.g. ai-chat:document:remove).
+     *
+     * @throws \InvalidArgumentException when the value is not a hex id or the sales channel does not exist
+     *
+     * @return string sales channel id (lower-case hex)
+     */
+    public function check(mixed $value): string
+    {
+        if (!\is_string($value)) {
+            throw new \InvalidArgumentException('Die Id des Sales Channels fehlt.');
+        }
         $salesChannelId = strtolower(trim($value));
         if (!Uuid::isValid($salesChannelId)) {
             throw new \InvalidArgumentException(\sprintf('Ungültige Sales-Channel-Id: %s', $value));

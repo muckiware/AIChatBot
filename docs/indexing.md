@@ -132,9 +132,24 @@ gültiges Hex-Format oder existiert der Sales Channel nicht, endet der Befehl mi
 | `bin/console ai-chat:index:rebuild --sales-channel=<id>` | plant **alle** CMS-Seiten (`cms_page.repository`, kein Filter auf den Layout-Typ) je als `IndexPageMessage` ein; Ausgabe: Anzahl eingeplanter Seiten |
 | `bin/console ai-chat:index:page <pageId> --sales-channel=<id>` | plant genau eine Seite ein; existiert sie nicht (oder ist die Id ungültig) → Fehlermeldung, Exit-Code 1 |
 | `bin/console ai-chat:document:add <path> --sales-channel=<id> [--language=<id>]` | indexiert eine hochgeladene Datei sofort (synchron, ohne Message Queue); Sprache Standard `Defaults::LANGUAGE_SYSTEM` |
+| `bin/console ai-chat:document:remove <sales-channel-id> <datei-hash oder Titel>` | entfernt ein hochgeladenes Dokument mit Chunks, Dateizeile und Datei (seit Task 5.6a, siehe unten); die Sales-Channel-Id ist hier ein Argument, geprüft wie `--sales-channel` |
 
 Die beiden `index`-Befehle planen nur ein; indexiert wird beim Abarbeiten der Queue
 (`messenger:consume`) durch den `PageIndexer`.
+
+### `ai-chat:document:remove` (seit Task 5.6a, `DocumentRemover`)
+
+- Gesucht wird nur unter `source_type = upload` im genannten Sales Channel; indexierte CMS-Seiten bleiben.
+- 64 Zeichen Hex (Groß-/Kleinschreibung egal) = Datei-Hash (`source_key`): alle Dokumente dieser Datei,
+  also auch die in anderen Sprachen.
+- Sonst Titel (Dateiname ohne Endung, exakt). Trifft der Titel Dokumente verschiedener Dateien (zum
+  Beispiel `faq.md` je Sprache mit anderem Inhalt), endet der Befehl mit Fehler und nennt die Hashes;
+  gelöscht wird dann nichts.
+- In **einer Transaktion**: Zeilen in `ai_chat_document_file`, Chunks und `ai_chat_document`
+  (`DocumentWriter::delete()`). Erst nach dem Commit wird die Datei unter `files/aichat/` gelöscht, wenn
+  keine Dateizeile mehr auf sie zeigt (gleiche Regel wie beim Ersetzen im `DocumentIngestor`).
+- Kein Treffer → „Kein hochgeladenes Dokument mit diesem Hash oder Titel …“, Exit-Code 1.
+- Ausgabe: je entferntem Dokument Titel, Sprache und Hash.
 
 ### Ablauf `ai-chat:document:add` (`DocumentIngestor`)
 

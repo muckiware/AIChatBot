@@ -128,6 +128,11 @@
             <argument key="$projectDir">%kernel.project_dir%</argument>
         </service>
 
+        <!-- ai-chat:document:remove (Task 5.6a): same storage below the project root as the ingestor -->
+        <service id="AiChat\Service\Index\DocumentRemover">
+            <argument key="$projectDir">%kernel.project_dir%</argument>
+        </service>
+
         <!--
             Store API route (Task 5.2): POST /store-api/ai-chat from routes.xml, which the plugin bundle loads
             itself (Bundle::configureRoutes). The controller is public and tagged so the controller resolver
