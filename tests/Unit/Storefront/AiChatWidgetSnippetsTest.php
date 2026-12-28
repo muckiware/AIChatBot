@@ -102,6 +102,21 @@ final class AiChatWidgetSnippetsTest extends TestCase
         self::assertSame('Cookies zulassen', $german['consentButton']);
     }
 
+    public function testCookieBeschreibungKommtOhneAnredeAus(): void
+    {
+        // The consent entry has one text for both address forms (Task 5.6a, docs/e2e-checklist.md, check 2).
+        foreach (self::ISOS as $iso) {
+            $cookie = $this->snippets($iso)['aiChat']['cookie'] ?? null;
+            self::assertIsArray($cookie, 'Der Consent-Eintrag steht unter aiChat.cookie (' . $iso . ').');
+            $description = $cookie['description'] ?? '';
+            self::assertIsString($description);
+            self::assertDoesNotMatchRegularExpression(AgentErrorCodeTest::SIE_PATTERN, $description, 'aiChat.cookie.description siezt nicht (' . $iso . ').');
+            self::assertDoesNotMatchRegularExpression(AgentErrorCodeTest::DU_PATTERN, $description, 'aiChat.cookie.description duzt nicht (' . $iso . ').');
+            self::assertDoesNotMatchRegularExpression('/\b(you|your)\b/i', $description, 'aiChat.cookie.description spricht niemanden an (' . $iso . ').');
+            self::assertStringContainsString($iso === 'de-DE' ? 'Schließen des Browsers' : 'browser is closed', $description, 'Der Hinweis zur Dauer bleibt.');
+        }
+    }
+
     /** @return list<string> keys after "aichat." used with |trans in the template, without address variants */
     private function templateKeys(): array
     {

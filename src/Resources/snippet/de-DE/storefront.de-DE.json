@@ -2,7 +2,7 @@
     "aiChat": {
         "cookie": {
             "name": "KI-Chat-Assistent",
-            "description": "Erlaubt den Chat mit dem KI-Assistenten des Shops. Ihre Fragen werden zur Beantwortung an einen KI-Dienst übermittelt. Die Zustimmung gilt bis zum Schließen des Browsers."
+            "description": "Erlaubt den Chat mit dem KI-Assistenten des Shops. Fragen im Chat werden zur Beantwortung an einen KI-Dienst übermittelt. Die Zustimmung gilt bis zum Schließen des Browsers."
         }
     },
     "aichat": {
