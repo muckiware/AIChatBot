@@ -16,6 +16,25 @@ Pruefskripte unter `spike/`, nur Python-Standardbibliothek, Ausfuehrung auf dem 
 
 Konfiguration: `spike/.env` ausfuellen (gitignored, enthaelt den API-Key). Ergebnisse: `spike/results/`.
 
+## Streaming im Betrieb
+
+Der Chat antwortet über Server-sent Events (`POST /store-api/ai-chat`); der Text soll Stück für Stück
+erscheinen. Dafür darf der Webserver die Antwort nicht puffern:
+
+- **Apache mit PHP-FPM:** Der FastCGI-Proxy muss die Ausgabe sofort weitergeben, sonst kommt die Antwort
+  am Stück am Ende:
+
+  ```apache
+  <Proxy "fcgi://localhost">
+      ProxySet flushpackets=on
+  </Proxy>
+  ```
+
+- **nginx:** `X-Accel-Buffering: no` setzt das Plugin selbst.
+
+Herkunft des Befunds: End-to-End-Prüfung in DDEV (`docs/e2e-checklist.md`); Einzelheiten in
+`docs/stream-route.md`, Abschnitt „Streaming im Betrieb“.
+
 ## Tests
 
 PHP läuft im Web-Container des Shopware-Projekts (`ddev exec` funktioniert nicht, darum `docker exec`).

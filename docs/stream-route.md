@@ -156,3 +156,26 @@ Dauer, Treffer und Exception-Klassen; nie Frage, Antwort, Sitzungs-ID, IP oder S
   Aufbau der Route durch einen Fake ersetzen kann (`AiChatRouteTest`, frischer Kernel je Testklasse).
 
 Ob der Strom im echten Storefront-Server Stück für Stück ankommt (Prüfpunkt S2), prüft Task 5.4.
+
+## Streaming im Betrieb: Webserver darf nicht puffern (seit Task 5.6a)
+
+Herkunft: End-to-End-Prüfung, `docs/e2e-checklist.md` („Wichtigster Befund vorab“ und Prüfung 11). Im
+DDEV-Standard (Apache mit PHP-FPM) kamen alle Ereignisse eines Zugs gleichzeitig am Ende an, obwohl das
+Plugin nach jedem Ereignis `ob_flush()` und `flush()` aufruft. Ursache ist der Webserver, nicht das Plugin.
+
+- **Apache mit PHP-FPM** (`mod_proxy_fcgi`, z. B. `SetHandler "proxy:unix:/run/php-fpm.sock|fcgi://localhost"`):
+  Ohne `flushpackets` puffert der Proxy die ganze Antwort; der Kunde sieht den Text erst am Stück am Ende.
+  Abhilfe in der Apache-Konfiguration (Name des Proxy-Workers wie im `SetHandler`):
+
+  ```apache
+  <Proxy "fcgi://localhost">
+      ProxySet flushpackets=on
+  </Proxy>
+  ```
+
+  Mit dieser Option kamen die Ereignisse in der Prüfung einzeln an (etwa 10 ms Abstand). Das Plugin kann
+  das nicht selbst setzen; es ist Sache des Betreibers bzw. Hosters.
+- **nginx** (als Proxy oder mit `fastcgi_pass`): wertet die Kopfzeile `X-Accel-Buffering: no` aus, die das
+  Plugin bei jeder Antwort setzt; weitere Einstellungen sind dafür nicht nötig. Apache ignoriert diese Kopfzeile.
+- Weitere Puffer davor (CDN, Load Balancer, Komprimierung über `mod_deflate`) dürfen `text/event-stream`
+  ebenfalls nicht puffern.
