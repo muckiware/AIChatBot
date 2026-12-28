@@ -202,7 +202,7 @@ liefern, damit das Modell nachfragen kann. Alle Options-IDs sind an `search_prod
 
 | Argument | Typ | Bedeutung |
 |---|---|---|
-| `term` | string, **Pflicht** | Suchbegriff; nach `trim` leer = ganze Treffermenge des Sales Channels |
+| `term` | string, **Pflicht** | Suchbegriff; nach `trim` leer = ganze Treffermenge des Sales Channels. Beschreibung für das Modell (seit Task 3.7): Produktname oder Produktart, nie ein Hersteller-, Eigenschafts- oder Kategoriename; leer, wenn der Kunde nur einen Hersteller nennt |
 | `category_ids` | array<string> | wie `search_products` |
 | `price_min`, `price_max` | number ≥ 0 | wie `search_products` |
 
@@ -458,7 +458,7 @@ mit Quelle (Design-Entscheidungen D5, D7).
 
 | Argument | Typ | Bedeutung |
 |---|---|---|
-| `query` | string, **Pflicht**, `minLength: 1` | Frage des Kunden oder umformulierte Suchfrage. Nach `trim` leer → `Argument "query" must be at least 1 characters long.`, der Retriever (und damit der Embedding-Endpunkt) wird nicht aufgerufen. |
+| `query` | string, **Pflicht**, `minLength: 1` | Die ganze Frage des Kunden, wörtlich (Beschreibung seit Task 3.7: Stichwörter wie „Versand nach Österreich“ lagen unter `minScore`, die ganze Frage darüber, siehe `docs/evaluation.md`). Nach `trim` leer → `Argument "query" must be at least 1 characters long.`, der Retriever (und damit der Embedding-Endpunkt) wird nicht aufgerufen. |
 
 ### Einstellungen (System-Konfiguration je Sales Channel)
 
@@ -550,6 +550,19 @@ ist) die Zeile `Kontaktweg des Shops: <Wert>` bzw. `Contact of the shop: <Wert>`
 (`PromptBuilder::CONTACT_LABELS`). Hintergrund: `docs/e2e-checklist.md`, Prüfung 6 (erfundene Kontaktlinks).
 
 Die Systemnachricht ohne Hinweise des Shops bleibt unter 4.000 Zeichen (Test `PromptBuilderTest`).
+
+### Regeln aus der Evaluierung (Task 3.7)
+
+Am Fragensatz `tests/Evaluation/questions.json` geändert (Messwerte und Gründe in `docs/evaluation.md`):
+
+| Stelle | vorher | jetzt |
+|---|---|---|
+| Zeile 2 (Sprache) | Antworte immer auf `{{answer_language}}`. | Antworte in der Sprache der Kundenfrage; ist sie nicht eindeutig, auf `{{answer_language}}`. |
+| Regel 3 (Filter) | nur genannte Filter | dazu: Kategorie, Hersteller und Eigenschaft als IDs in `category_ids`, `manufacturer_ids`, `properties`, ihre Namen nicht in `term`; `term` ist ein Produktname oder eine Produktart, Einzahl, höchstens zwei Wörter, ohne Orte und Verwendungen |
+| Regel 4 (Suche) | Oberbegriff → zuerst `get_categories` | zu jeder Produktfrage `search_products` vor der Antwort; `get_categories`/`get_facets` liefern nur IDs dafür; nie „gibt es nicht“ ohne `search_products` |
+| Regel 5 (Facetten) | Hersteller/Eigenschaft → zuerst `get_facets`, dann nachfragen oder filtern | IDs mit `get_facets` holen und `search_products` mitgeben; Rückfragen erst nach der Suche |
+| Regel 6 (kein Treffer) | offen sagen, nur genannte Filter lockern | erst mit einem Wort oder nur mit den Filtern noch einmal suchen, dann offen sagen |
+| `get_facets.term`, `search_content.query` | – | Beschreibungen für das Modell, siehe Schemas oben |
 
 ## Wire-Contract der Route (Task 5.2)
 

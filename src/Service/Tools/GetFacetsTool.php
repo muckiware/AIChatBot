@@ -22,7 +22,7 @@ final class GetFacetsTool implements ToolInterface
     private const PARAMETERS = [
         'type' => 'object',
         'properties' => [
-            'term' => ['type' => 'string', 'description' => 'Search term from the customer question. An empty string means all products of the shop.'],
+            'term' => ['type' => 'string', 'description' => 'Product name or kind of product from the customer question, never a manufacturer, property or category name. An empty string means all products of the shop (e.g. when the customer only names a manufacturer).'],
             'category_ids' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Optional category ids (32-char hex). Matches products in any of them, including subcategories.'],
             'price_min' => ['type' => 'number', 'minimum' => 0, 'description' => 'Optional minimum price in the shop currency.'],
             'price_max' => ['type' => 'number', 'minimum' => 0, 'description' => 'Optional maximum price in the shop currency.'],

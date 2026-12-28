@@ -209,6 +209,10 @@ final class GetFacetsToolTest extends TestCase
         $parameters = $this->tool->parameters();
         self::assertSame(['term'], $parameters['required']);
         self::assertSame(['term', 'category_ids', 'price_min', 'price_max'], array_keys((array) $parameters['properties']));
+        $term = ((array) $parameters['properties'])['term'];
+        self::assertIsArray($term);
+        self::assertIsString($term['description']);
+        self::assertStringContainsString('never a manufacturer, property or category name', $term['description'], 'Namen gehören in die Filter, nicht in den Suchbegriff (Task 3.7).');
     }
 
     /**

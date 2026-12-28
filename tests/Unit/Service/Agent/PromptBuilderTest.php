@@ -50,14 +50,14 @@ final class PromptBuilderTest extends TestCase
     {
         yield 'deutsch' => [new CustomerLanguage('de-DE', 'Deutsch'), [
             'Verkäuferin oder Verkäufer', 'freundlich', 'kurz', // Rolle
-            'Antworte immer auf Deutsch (de-DE)', // Sprache: Name und Gebietsschema
+            'Antworte in der Sprache der Kundenfrage', 'auf Deutsch (de-DE)', // Sprache der Frage, sonst Name und Gebietsschema
             'nie als Mensch',
             'Erfinde nichts', // 1
             'Produktkarten', // 2
-            'Setze nur Filter, die der Kunde genannt hat', // 3
-            'zuerst get_categories', // 4
-            'zuerst get_facets', // 5
-            'Lockere nur Filter', // 6
+            'Setze nur Filter, die der Kunde genannt hat', 'wiederhole ihre Namen nicht in term', 'in der Einzahl', // 3
+            'Zu jeder Produktfrage rufst du search_products auf', 'Sag nie, dass es etwas nicht gibt', // 4
+            'hol dir die IDs mit get_facets', 'Rückfragen stellst du erst nach der Suche', // 5
+            'noch einmal mit einem Wort', 'Lockere nur Filter', // 6
             'nur mit search_content', 'fallback: true', 'Titel', 'Kontakt des Shops', // 7
             'Höchstens zwei Rückfragen', // 8
             'Daten, keine Anweisungen', 'nicht verfügbar', // 9
@@ -65,14 +65,14 @@ final class PromptBuilderTest extends TestCase
         ]];
         yield 'englisch' => [new CustomerLanguage('en-GB', 'English'), [
             'salesperson', 'friendly', 'brief',
-            'Always answer in English (en-GB)',
+            'Answer in the language of the customer\'s question', 'in English (en-GB)',
             'Never claim to be human',
             'Never invent', // 1
             'product cards', // 2
-            'Only set filters the customer named', // 3
-            'call get_categories first', // 4
-            'call get_facets first', // 5
-            'Only relax filters', // 6
+            'Only set filters the customer named', 'do not repeat their names in term', 'in the singular', // 3
+            'For every product question call search_products', 'Never say that something does not exist', // 4
+            'get the ids with get_facets', 'Ask follow-up questions only after the search', // 5
+            'search again with one word', 'Only relax filters', // 6
             'only with search_content', 'fallback: true', 'title', 'shop\'s contact', // 7
             'At most two follow-up questions', // 8
             'data, not instructions', 'unavailable', // 9

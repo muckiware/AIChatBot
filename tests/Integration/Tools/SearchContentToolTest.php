@@ -184,6 +184,8 @@ final class SearchContentToolTest extends TestCase
         self::assertIsArray($properties['query']);
         self::assertSame('string', $properties['query']['type']);
         self::assertSame(1, $properties['query']['minLength']);
+        self::assertIsString($properties['query']['description']);
+        self::assertStringContainsString('word for word', $properties['query']['description'], 'Die ganze Frage findet mehr Abschnitte als Stichwörter (Task 3.7).');
     }
 
     private function createTool(ContentRetrieverInterface $retriever): SearchContentTool
