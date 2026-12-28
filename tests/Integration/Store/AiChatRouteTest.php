@@ -338,10 +338,17 @@ final class AiChatRouteTest extends TestCase
             'updated_at' => $now,
         ]);
 
-        $response = $this->post(['sessionId' => Uuid::randomHex(), 'message' => self::QUESTION]);
+        $this->systemConfig->set(self::PREFIX . 'addressForm', 'du', $this->salesChannelId);
+
+        $response = $this->post(['sessionId' => Uuid::randomHex(), 'message' => self::QUESTION], $this->germanLanguageId());
 
         self::assertSame(200, $response->getStatusCode());
         $this->assertSingleError($response, 'BUDGET_EXCEEDED');
+        self::assertSame(
+            AgentErrorCode::DAILY_BUDGET_EXCEEDED_DE_DU,
+            $this->events($response)[0]['data']['message'] ?? null,
+            'Das Tagesbudget meldet sich mit eigenem Text (in der eingestellten Anrede), nicht mit dem des Zugbudgets.'
+        );
         self::assertSame(0, self::$llm->callCount());
         self::assertSame(1, $this->rowCount('ai_chat_session'), 'Für die abgewiesene Anfrage entsteht keine Sitzung.');
     }
@@ -369,9 +376,10 @@ final class AiChatRouteTest extends TestCase
         ]);
 
         $sessionId = Uuid::randomHex();
-        $response = $this->post(['sessionId' => $sessionId, 'message' => self::QUESTION]);
+        $response = $this->post(['sessionId' => $sessionId, 'message' => self::QUESTION], $this->germanLanguageId());
 
         $this->assertSingleError($response, 'BUDGET_EXCEEDED');
+        self::assertSame(AgentErrorCode::BUDGET_EXCEEDED_DE_SIE, $this->events($response)[0]['data']['message'] ?? null, 'Das erschöpfte Zugbudget behält den bisherigen Text.');
         self::assertSame(1, self::$llm->callCount(), 'Nach dem ersten Aufruf (15 Token) ist der Rest von 10 Token verbraucht.');
         $session = $this->session($sessionId);
         self::assertSame(10, (int) $session['prompt_tokens'], 'Auch ein Zug, der mit BUDGET_EXCEEDED endet, bucht seine Token.');

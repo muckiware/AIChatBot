@@ -23,6 +23,13 @@ enum AgentErrorCode: string
 
     public const BUDGET_EXCEEDED_EN = 'This request has become too large. Please ask a new, shorter question.';
 
+    /** Daily token budget of the sales channel used up (route, before the turn); the code stays BUDGET_EXCEEDED. */
+    public const DAILY_BUDGET_EXCEEDED_DE_SIE = 'Das Tageslimit für den Assistenten ist erreicht. Bitte versuchen Sie es morgen wieder.';
+
+    public const DAILY_BUDGET_EXCEEDED_DE_DU = 'Das Tageslimit für den Assistenten ist erreicht. Bitte versuch es morgen wieder.';
+
+    public const DAILY_BUDGET_EXCEEDED_EN = 'The daily limit of the assistant has been reached. Please try again tomorrow.';
+
     public const PROVIDER_UNAVAILABLE_DE_SIE = 'Der Assistent ist gerade nicht erreichbar. Bitte versuchen Sie es später noch einmal.';
 
     public const PROVIDER_UNAVAILABLE_DE_DU = 'Der Assistent ist gerade nicht erreichbar. Bitte versuch es später noch einmal.';
@@ -53,6 +60,19 @@ enum AgentErrorCode: string
         }
 
         return $addressForm === AddressForm::Du ? $this->germanDu() : $this->germanSie();
+    }
+
+    /**
+     * Message of BUDGET_EXCEEDED when the daily budget is used up (the route rejects before the turn);
+     * message() of BudgetExceeded stays the text for a turn that used up its own token budget.
+     */
+    public static function dailyBudgetMessage(CustomerLanguage $language, AddressForm $addressForm = AddressForm::Sie): string
+    {
+        if (!str_starts_with(strtolower($language->locale), 'de')) {
+            return self::DAILY_BUDGET_EXCEEDED_EN;
+        }
+
+        return $addressForm === AddressForm::Du ? self::DAILY_BUDGET_EXCEEDED_DE_DU : self::DAILY_BUDGET_EXCEEDED_DE_SIE;
     }
 
     private function english(): string

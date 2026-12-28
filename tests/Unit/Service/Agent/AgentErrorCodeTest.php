@@ -83,6 +83,37 @@ final class AgentErrorCodeTest extends TestCase
         self::assertSame(AgentErrorCode::Disabled->message(self::german(), AddressForm::Sie), AgentErrorCode::Disabled->message(self::german(), AddressForm::Du), 'DISABLED hat keine Anrede.');
     }
 
+    public function testTagesbudgetHatEigeneMeldungInDuSieUndEnglisch(): void
+    {
+        self::assertSame(
+            'Das Tageslimit für den Assistenten ist erreicht. Bitte versuchen Sie es morgen wieder.',
+            AgentErrorCode::dailyBudgetMessage(self::german(), AddressForm::Sie)
+        );
+        self::assertSame(AgentErrorCode::DAILY_BUDGET_EXCEEDED_DE_SIE, AgentErrorCode::dailyBudgetMessage(self::german()), 'Ohne Angabe gilt Sie.');
+        self::assertSame(AgentErrorCode::DAILY_BUDGET_EXCEEDED_DE_DU, AgentErrorCode::dailyBudgetMessage(new CustomerLanguage('de-CH', 'Deutsch'), AddressForm::Du));
+        self::assertDoesNotMatchRegularExpression(self::SIE_PATTERN, AgentErrorCode::DAILY_BUDGET_EXCEEDED_DE_DU, 'Die Du-Fassung siezt nicht.');
+        self::assertDoesNotMatchRegularExpression(self::DU_PATTERN, AgentErrorCode::DAILY_BUDGET_EXCEEDED_DE_SIE, 'Die Sie-Fassung duzt nicht.');
+
+        $english = new CustomerLanguage('en-GB', 'English');
+        self::assertSame(AgentErrorCode::DAILY_BUDGET_EXCEEDED_EN, AgentErrorCode::dailyBudgetMessage($english, AddressForm::Sie));
+        self::assertSame(AgentErrorCode::DAILY_BUDGET_EXCEEDED_EN, AgentErrorCode::dailyBudgetMessage($english, AddressForm::Du));
+    }
+
+    public function testTagesbudgetUndZugbudgetHabenVerschiedeneTexte(): void
+    {
+        foreach ([new CustomerLanguage('de-DE', 'Deutsch'), new CustomerLanguage('en-GB', 'English')] as $language) {
+            foreach (AddressForm::cases() as $form) {
+                self::assertNotSame(
+                    AgentErrorCode::BudgetExceeded->message($language, $form),
+                    AgentErrorCode::dailyBudgetMessage($language, $form),
+                    'Das Tagesbudget hat einen eigenen Text (' . $language->locale . ', ' . $form->value . ').'
+                );
+            }
+        }
+        self::assertStringContainsString('morgen', AgentErrorCode::DAILY_BUDGET_EXCEEDED_DE_DU);
+        self::assertStringContainsString('tomorrow', AgentErrorCode::DAILY_BUDGET_EXCEEDED_EN);
+    }
+
     private static function german(): CustomerLanguage
     {
         return new CustomerLanguage('de-DE', 'Deutsch');

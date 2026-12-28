@@ -6,7 +6,6 @@ use AiChat\Service\Agent\AgentErrorCode;
 use AiChat\Service\Agent\AgentEvent;
 use AiChat\Service\Agent\AgentLimits;
 use AiChat\Service\Agent\BudgetGuard;
-use AiChat\Service\Agent\CustomerLanguage;
 use AiChat\Service\Agent\CustomerLanguageResolver;
 use AiChat\Service\Agent\RateLimiter;
 use AiChat\Service\Settings\AiChatSettings;
@@ -42,17 +41,18 @@ final readonly class AiChatRoute
         $settings = $this->settingsProvider->forSalesChannel($salesChannelId);
         $input = AiChatRequest::fromRequest($request);
         if ($input === null) {
-            return $this->reject(AgentErrorCode::InvalidInput, $language, $settings, Response::HTTP_BAD_REQUEST);
+            return $this->reject(AgentErrorCode::InvalidInput, AgentErrorCode::InvalidInput->message($language, $settings->addressForm), Response::HTTP_BAD_REQUEST);
         }
 
         if (!$settings->enabled || !$settings->isConfigured()) {
-            return $this->reject(AgentErrorCode::Disabled, $language, $settings);
+            return $this->reject(AgentErrorCode::Disabled, AgentErrorCode::Disabled->message($language, $settings->addressForm));
         }
         if (!$this->rateLimiter->isAllowed($input->sessionId, (string) $request->getClientIp())) {
-            return $this->reject(AgentErrorCode::RateLimit, $language, $settings);
+            return $this->reject(AgentErrorCode::RateLimit, AgentErrorCode::RateLimit->message($language, $settings->addressForm));
         }
         if ($this->budgetGuard->isExceeded($salesChannelId, $settings->dailyTokenBudget)) {
-            return $this->reject(AgentErrorCode::BudgetExceeded, $language, $settings);
+            // Own text: a shorter question does not help against the daily budget; the code stays BUDGET_EXCEEDED.
+            return $this->reject(AgentErrorCode::BudgetExceeded, AgentErrorCode::dailyBudgetMessage($language, $settings->addressForm));
         }
 
         $producer = $this->turnRunner->start($input, $settings, $context, new ChatTurnContext($language, $this->tokenBudget($salesChannelId, $settings)));
@@ -74,10 +74,11 @@ final readonly class AiChatRoute
         return max(1, $settings->dailyTokenBudget - $this->budgetGuard->usedTokens($salesChannelId));
     }
 
-    private function reject(AgentErrorCode $code, CustomerLanguage $language, AiChatSettings $settings, int $status = Response::HTTP_OK): StreamedResponse
+    /** @param string $message customer message in the customer language and address form */
+    private function reject(AgentErrorCode $code, string $message, int $status = Response::HTTP_OK): StreamedResponse
     {
         $this->logger->info('AiChat request rejected', ['code' => $code->value]);
-        $event = new AgentEvent(AgentEvent::ERROR, ['code' => $code->value, 'message' => $code->message($language, $settings->addressForm)]);
+        $event = new AgentEvent(AgentEvent::ERROR, ['code' => $code->value, 'message' => $message]);
 
         return SseWriter::response(static function (SseWriter $writer) use ($event): void {
             $writer->write($event);

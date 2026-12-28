@@ -29,7 +29,8 @@ HTTP 400 als JSON-Fehler der Store-API, kein SSE).
 2. Eingabe prüfen (`AiChatRequest::fromRequest`) → sonst `INVALID_INPUT`, 400.
 3. `enabled` falsch oder kein gültiger Endpunkt → `DISABLED`.
 4. `RateLimiter::isAllowed(sessionId, clientIp)` → sonst `RATE_LIMIT`.
-5. `BudgetGuard::isExceeded(salesChannelId, dailyTokenBudget)` → sonst `BUDGET_EXCEEDED`.
+5. `BudgetGuard::isExceeded(salesChannelId, dailyTokenBudget)` → sonst `BUDGET_EXCEEDED` mit eigenem Text
+   (`AgentErrorCode::dailyBudgetMessage()`, seit Task 5.6a, siehe unten).
 6. `ChatTurnRunner::start()`: `ChatLogger::startSession()`, dann `recentTurns(…, 6)` (vor dem Loggen
    der neuen Frage, damit sie nicht doppelt im Verlauf steht), dann die Frage als `user`-Nachricht.
 7. `StreamedResponse`: im Callback `set_time_limit(0)`, dann `AgentLoop::run()`; jedes Ereignis geht
@@ -103,6 +104,15 @@ Jeder Strom endet mit genau einem `done` oder einem `error`.
 | `DISABLED` | 200 | Route: `enabled` aus oder kein gültiger Endpunkt (`EndpointUrl`) |
 | `RATE_LIMIT` | 200 | Route: mehr als 10 Anfragen je Sitzung und IP in 60 s |
 | `BUDGET_EXCEEDED` | 200 | Route (Tagesbudget erreicht) oder Agent (Tokenbudget des Zugs verbraucht) |
+
+**Zwei Texte für `BUDGET_EXCEEDED` (seit Task 5.6a):** Befund der End-to-End-Prüfung (`docs/e2e-checklist.md`,
+Prüfung 8): „Bitte stellen Sie eine neue, kürzere Frage“ passt nicht zum Tagesbudget, dort hilft eine
+kürzere Frage nicht. Der Code im Ereignis bleibt in beiden Fällen `BUDGET_EXCEEDED`, die Meldung unterscheidet sich:
+
+| Fall | Herkunft | Deutsch (Sie / Du) | Englisch |
+|---|---|---|---|
+| Tagesbudget verbraucht | Route vor dem Zug, `AgentErrorCode::dailyBudgetMessage()` | „Das Tageslimit für den Assistenten ist erreicht. Bitte versuchen Sie es morgen wieder.“ / „… Bitte versuch es morgen wieder.“ | „The daily limit of the assistant has been reached. Please try again tomorrow.“ |
+| Tokenbudget des Zugs erschöpft | Agent-Schleife, `AgentErrorCode::BudgetExceeded->message()` | „Diese Anfrage ist zu umfangreich geworden. Bitte stellen Sie eine neue, kürzere Frage.“ / „… Bitte stell …“ | „This request has become too large. Please ask a new, shorter question.“ |
 | `PROVIDER_UNAVAILABLE` | 200 | Agent: Modellaufruf gescheitert; Route: unerwarteter Fehler während des Zugs |
 
 Ohne oder mit falschem `sw-access-key` antwortet die Store-API selbst (JSON-Fehler, kein SSE).
