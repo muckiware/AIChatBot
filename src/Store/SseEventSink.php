@@ -6,7 +6,7 @@ use AiChat\Service\Agent\AgentEvent;
 use AiChat\Service\Agent\AgentEventSink;
 
 /**
- * Streams the events of one dialogue turn through the SseWriter. The "done" event gets the session id
+ * Streams the events of one dialogue turn through an EventWriter (SseWriter for the route). The "done" event gets the session id
  * the client sent; its text is kept for the chat log. The usage of the final "done" or "error" event is
  * kept for the daily budget, so a turn that fails after model calls still books its tokens.
  */
@@ -19,7 +19,7 @@ final class SseEventSink implements AgentEventSink
     private ?array $final = null;
 
     public function __construct(
-        private readonly SseWriter $writer,
+        private readonly EventWriter $writer,
         private readonly string $clientSessionId,
     ) {
     }

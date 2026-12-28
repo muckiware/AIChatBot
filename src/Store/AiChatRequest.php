@@ -13,6 +13,8 @@ final readonly class AiChatRequest
 {
     public const MAX_MESSAGE_LENGTH = 2000;
 
+    public const EVALUATION_SESSION_PREFIX = 'eval-';
+
     private const SESSION_ID_PATTERN = '/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i';
 
     private function __construct(
@@ -39,6 +41,23 @@ final readonly class AiChatRequest
         $length = mb_strlen($message);
         if ($length < 1 || $length > self::MAX_MESSAGE_LENGTH) {
             return null;
+        }
+
+        return new self($sessionId, $message);
+    }
+
+    /**
+     * Input of an evaluation turn (ai-chat:eval:run, no HTTP): the session id starts with "eval-", so the
+     * route (which only takes UUIDs or 32 hex characters) can never use it; the message is checked as above.
+     *
+     * @throws \InvalidArgumentException when the session id lacks the prefix or the message is invalid
+     */
+    public static function forEvaluation(string $sessionId, string $message): self
+    {
+        $message = trim($message);
+        $length = mb_strlen($message);
+        if (!str_starts_with($sessionId, self::EVALUATION_SESSION_PREFIX) || $length < 1 || $length > self::MAX_MESSAGE_LENGTH) {
+            throw new \InvalidArgumentException('Evaluation session ids start with "eval-"; the message must have 1 to 2,000 characters.');
         }
 
         return new self($sessionId, $message);

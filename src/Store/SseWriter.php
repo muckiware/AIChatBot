@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * flushed at once so the browser gets every token without waiting. response() builds the streamed
  * response with the SSE headers; every answer of the route (also errors) has this format.
  */
-final class SseWriter
+final class SseWriter implements EventWriter
 {
     public const HEADERS = [
         'Content-Type' => 'text/event-stream; charset=utf-8',

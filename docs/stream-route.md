@@ -197,6 +197,9 @@ Aufrufs zeigt `aborted=yes` ohne Token. In der End-to-End-Prüfung fehlten so et
   `SalesChannelContext` kommt über `SalesChannelContextValueResolver` aus dem Request (vom
   `sw-access-key` aufgelöst), wie bei den Store-API-Routen des Cores.
 - **Streaming:** `StreamedResponse` (`SseWriter::response()`); der Callback läuft erst beim Senden.
+  `ChatTurnRunner::start()` gibt einen Erzeuger `Closure(EventWriter): void` zurück; `SseWriter` erfüllt
+  die Schnittstelle `EventWriter` (`write(AgentEvent)`). So nutzt das Kommando `ai-chat:eval:run` denselben
+  Runner ohne HTTP mit einem eigenen Schreiber (`TurnRecorder`, seit Task 3.7, siehe `docs/evaluation.md`).
 - **Test:** `LlmClientInterface` ist ein öffentlicher Alias, damit der Testkernel ihn vor dem ersten
   Aufbau der Route durch einen Fake ersetzen kann (`AiChatRouteTest`, frischer Kernel je Testklasse).
 

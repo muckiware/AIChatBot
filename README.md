@@ -60,6 +60,12 @@ docker exec -w /var/www/html/custom/static-plugins/AiChatPlugin ddev-sw67-web ba
 
 Der Glob steht in Anführungszeichen, damit Node ihn auflöst; ein Verzeichnis als Argument nimmt `node --test` nicht an. Die DOM-Teile des Widgets (`aichat.plugin.js`) werden nicht automatisch getestet.
 
+**Evaluierung mit dem Modell** (Akzeptanzkriterium A4, ruft den echten Endpunkt auf; Fragensatz, Bewertung und Ergebnisse in `docs/evaluation.md`):
+
+```bash
+docker exec -w /var/www/html ddev-sw67-web bash -lc 'bin/console ai-chat:eval:run custom/static-plugins/AiChatPlugin/tests/Evaluation/questions.json --sales-channel=<id> --pause=6'
+```
+
 **Storefront-Build** (baut auch die Skripte der statischen Plugins und kompiliert das Theme):
 
 ```bash

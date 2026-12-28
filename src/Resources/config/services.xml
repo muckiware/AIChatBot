@@ -147,6 +147,14 @@
         </service>
 
         <!--
+            Evaluation (Task 3.7): ai-chat:eval:run builds a guest context of the sales channel with the core
+            context factory (same service id in 6.6 and 6.7); the rest is autowired from the prototype.
+        -->
+        <service id="AiChat\Service\Evaluation\EvalEnvironmentFactory">
+            <argument key="$contextFactory" type="service" id="Shopware\Core\System\SalesChannel\Context\SalesChannelContextFactory"/>
+        </service>
+
+        <!--
             Store API route (Task 5.2): POST /store-api/ai-chat from routes.xml, which the plugin bundle loads
             itself (Bundle::configureRoutes). The controller is public and tagged so the controller resolver
             injects Request and SalesChannelContext (SalesChannelContextValueResolver). ChatTurnRunner and

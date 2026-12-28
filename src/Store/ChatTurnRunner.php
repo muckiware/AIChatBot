@@ -39,7 +39,7 @@ final readonly class ChatTurnRunner
     }
 
     /**
-     * @return \Closure(SseWriter): void
+     * @return \Closure(EventWriter): void producer of the events (SseWriter for the route)
      */
     public function start(AiChatRequest $input, AiChatSettings $settings, SalesChannelContext $context, ChatTurnContext $turn): \Closure
     {
@@ -50,7 +50,7 @@ final readonly class ChatTurnRunner
         $request = $this->agentRequest($input, $settings, $turn, $earlierTurns);
         $executor = new ToolExecutor($context, $this->logger, $this->clock, new ChatLogToolCallRecorder($this->chatLogger, $sessionId, $messageId));
 
-        return function (SseWriter $writer) use ($request, $executor, $input, $sessionId): void {
+        return function (EventWriter $writer) use ($request, $executor, $input, $sessionId): void {
             $sink = new SseEventSink($writer, $input->sessionId);
             $this->runAgent($request, $executor, $sink);
             $this->logOutcome($sessionId, $sink);
