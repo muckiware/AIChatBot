@@ -8,7 +8,7 @@ use AiChat\Service\Tools\ToolInterface;
 /**
  * Builds the messages of one model call: system message (role and rules from a template in
  * Resources/prompts, German for locales starting with "de", English otherwise, with the rule on the
- * form of address of the sales channel; optional shop notes),
+ * form of address and the rule on the shop's contact; optional shop notes and contact line),
  * the last turns and the new customer question. Pure logic; nothing of the input is logged.
  */
 final class PromptBuilder
@@ -30,6 +30,23 @@ final class PromptBuilder
             'du' => 'Address the customer as you; in languages with a formal and an informal form use the informal form of address.',
         ],
     ];
+
+    public const CONTACT_PLACEHOLDER = '{{contact}}';
+
+    /** @var array{de: array{given: string, none: string}, en: array{given: string, none: string}} rule on the shop's contact per template */
+    public const CONTACT_RULES = [
+        'de' => [
+            'given' => 'Verweist du auf den Kontakt des Shops, nenne nur den Kontaktweg aus den Hinweisen des Shops, genau so, wie er dort steht. Erfinde keinen anderen.',
+            'none' => 'Der Shop hat keinen Kontaktweg hinterlegt. Erfinde keinen Kontaktweg, keine E-Mail-Adresse und keinen Link; sag nur, dass sich der Kunde an den Shop wenden kann.',
+        ],
+        'en' => [
+            'given' => 'When you refer to the shop\'s contact, only name the contact from the notes from the shop, exactly as written there. Never invent another one.',
+            'none' => 'The shop has not set a contact. Invent no contact channel, no e-mail address and no link; only say that the customer can contact the shop.',
+        ],
+    ];
+
+    /** @var array{de: string, en: string} label of the contact line in the shop notes section per template */
+    public const CONTACT_LABELS = ['de' => 'Kontaktweg des Shops: ', 'en' => 'Contact of the shop: '];
 
     /** @var array{de: string, en: string} heading of the shop notes section per template */
     public const SHOP_NOTES_HEADINGS = ['de' => '## Hinweise des Shops', 'en' => '## Notes from the shop'];
@@ -55,8 +72,9 @@ final class PromptBuilder
         string $shopNotes,
         array $tools,
         AddressForm $addressForm = AddressForm::Sie,
+        string $contactUrl = '',
     ): Prompt {
-        $messages = [['role' => 'system', 'content' => $this->systemMessage($language, $shopNotes, $addressForm)]];
+        $messages = [['role' => 'system', 'content' => $this->systemMessage($language, $shopNotes, $addressForm, trim($contactUrl))]];
         foreach ($this->lastTurns($turns) as $turn) {
             $messages[] = ['role' => $turn['role'], 'content' => $turn['text']];
         }
@@ -65,20 +83,24 @@ final class PromptBuilder
         return new Prompt($messages, $this->toolSchemas($tools));
     }
 
-    private function systemMessage(CustomerLanguage $language, string $shopNotes, AddressForm $addressForm): string
+    private function systemMessage(CustomerLanguage $language, string $shopNotes, AddressForm $addressForm, string $contactUrl): string
     {
         $variant = self::variant($language->locale);
         $system = strtr($this->template($variant), [
             self::ANSWER_LANGUAGE_PLACEHOLDER => \sprintf('%s (%s)', $language->name, $language->locale),
             self::ADDRESS_FORM_PLACEHOLDER => self::ADDRESS_FORM_RULES[$variant][$addressForm->value],
+            self::CONTACT_PLACEHOLDER => self::CONTACT_RULES[$variant][$contactUrl === '' ? 'none' : 'given'],
         ]);
 
-        $notes = trim($shopNotes);
-        if ($notes === '') {
+        $lines = array_filter(
+            [trim($shopNotes), $contactUrl === '' ? '' : self::CONTACT_LABELS[$variant] . $contactUrl],
+            static fn (string $line): bool => $line !== ''
+        );
+        if ($lines === []) {
             return $system;
         }
 
-        return $system . "\n\n" . self::SHOP_NOTES_HEADINGS[$variant] . "\n" . $notes;
+        return $system . "\n\n" . self::SHOP_NOTES_HEADINGS[$variant] . "\n" . implode("\n", $lines);
     }
 
     /** @return 'de'|'en' */

@@ -100,6 +100,17 @@
             <helpText lang="de-DE">Ob der Assistent Kunden siezt oder duzt. Gilt für den eingebauten Prompt, die Fehlermeldungen und die Texte des Chat-Fensters; englische Texte sind für beide gleich.</helpText>
         </input-field>
 
+        <!-- Type text, not url: the admin url field forces an http(s):// prefix and would break mailto: addresses. -->
+        <input-field type="text">
+            <name>contactUrl</name>
+            <label>Contact of the shop</label>
+            <label lang="de-DE">Kontaktweg des Shops</label>
+            <placeholder>https://shop.example/contact or mailto:service@shop.example</placeholder>
+            <placeholder lang="de-DE">https://shop.example/kontakt oder mailto:service@shop.example</placeholder>
+            <helpText>Contact page or e-mail address in the form mailto:… that the bot names when it cannot answer a question. Only https://, http:// and mailto: are used. Empty: the bot names no contact and invents none.</helpText>
+            <helpText lang="de-DE">Kontaktseite oder E-Mail-Adresse in der Form mailto:…, die der Bot nennt, wenn er eine Frage nicht beantworten kann. Verwendet werden nur https://, http:// und mailto:. Leer: Der Bot nennt keinen Kontaktweg und erfindet keinen.</helpText>
+        </input-field>
+
         <input-field type="float">
             <name>temperature</name>
             <label>Temperature</label>

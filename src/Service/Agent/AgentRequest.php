@@ -22,6 +22,7 @@ final readonly class AgentRequest
         public array $tools,
         public AgentLimits $limits = new AgentLimits(),
         public AddressForm $addressForm = AddressForm::Sie,
+        public string $contactUrl = '',
     ) {
     }
 }

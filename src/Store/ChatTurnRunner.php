@@ -72,7 +72,7 @@ final readonly class ChatTurnRunner
         );
         $limits = new AgentLimits($settings->maxSteps, $settings->timeBudgetSeconds, max(1, $turn->tokenBudget));
 
-        return new AgentRequest($turn->language, $earlierTurns, $input->message, $settings->systemPrompt, $llmConfig, $this->tools->all(), $limits, $settings->addressForm);
+        return new AgentRequest($turn->language, $earlierTurns, $input->message, $settings->systemPrompt, $llmConfig, $this->tools->all(), $limits, $settings->addressForm, $settings->contactUrl);
     }
 
     /** Runs the loop; an unexpected failure still ends the stream with an error event. */

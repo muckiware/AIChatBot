@@ -30,6 +30,7 @@ final readonly class AiChatSettings
      * @param int    $maxSteps         1 to 10
      * @param int    $dailyTokenBudget at least 0; 0 means no daily budget (BudgetGuard)
      * @param string $systemPrompt     shop owner's prompt, '' means the built-in prompt
+     * @param string $contactUrl       contact page (http/https) or mailto: address the bot may name, '' means none (ContactUrl)
      */
     public function __construct(
         public bool $enabled,
@@ -44,6 +45,7 @@ final readonly class AiChatSettings
         public bool $consentRequired,
         public bool $dropDataOnUninstall,
         public AddressForm $addressForm = AddressForm::Sie,
+        public string $contactUrl = '',
     ) {
     }
 

@@ -50,6 +50,7 @@ Aufruf in `sw-system-config/index.js` 6.7 `:477-478`, 6.6 `:255-256`). Ein Snipp
 | | `embeddingBatchSize` | int | 16 | `EmbeddingConfigProvider` |
 | Verhalten | `systemPrompt` | textarea | – | `AiChatSettingsProvider` |
 | | `addressForm` | single-select (`sie` „Sie“, `du` „Du“) | `sie` | `AiChatSettingsProvider` (seit Task 5.5) |
+| | `contactUrl` | text (siehe unten) | – (leer) | `AiChatSettingsProvider` (seit Task 5.6a) |
 | | `temperature` | float | 0,2 | `AiChatSettingsProvider` |
 | | `maxSteps` | int | 6 | `AiChatSettingsProvider` |
 | | `timeBudgetSeconds` | int | 30 | `AiChatSettingsProvider` |
@@ -79,6 +80,7 @@ Liest jeden Wert mit `SystemConfigService::get(<Präfix><Feld>, $salesChannelId)
 | `timeBudgetSeconds` | ganze Zahl ≥ 1 | 30 |
 | `dailyTokenBudget` | ganze Zahl ≥ 0 (0 = kein Tagesbudget, wie `BudgetGuard`) | 200000 |
 | `addressForm` | `'sie'` oder `'du'` (getrimmt, Groß-/Kleinschreibung egal) → Enum `AddressForm` (`AddressForm::fromConfig()`) | `AddressForm::Sie` |
+| `contactUrl` | `ContactUrl::normalize()`: getrimmt; `https://`/`http://` mit Host (`FILTER_VALIDATE_URL`) oder `mailto:<…@…>` | `''` = kein Kontaktweg |
 
 **Anrede (`addressForm`, seit Task 5.5):** wirkt auf drei Stellen:
 
@@ -92,6 +94,18 @@ Liest jeden Wert mit `SystemConfigService::get(<Präfix><Feld>, $salesChannelId)
   Vorlage `aichat.html.twig` wählt mit der Twig-Funktion `aichat_address_form(context)`. Die Optionen
   des Widgets (`data-aichat-options`) enthalten die Anrede nicht. Die Status-Texte (`statusTimeLimit`,
   `statusStepLimit`, `statusNoResults`) und die übrigen Texte haben keine Anrede.
+
+**Kontaktweg (`contactUrl`, seit Task 5.6a):** Befund der End-to-End-Prüfung (`docs/e2e-checklist.md`,
+Prüfung 6): Ohne Angabe erfand das Modell Kontaktlinks wie `https://www.shop.de/kontakt` oder
+`mailto:service@shop.de`. Das Feld nimmt eine Kontaktseite oder eine E-Mail-Adresse in der Form
+`mailto:…` auf. Wirkung im Prompt (`docs/tools.md`, Abschnitt Prompt): gesetzt → Zeile
+„Kontaktweg des Shops: …“ im Abschnitt der Shop-Hinweise und Regel 12 „nur diesen Kontaktweg nennen“;
+leer → Regel 12, keinen Kontaktweg, keine E-Mail-Adresse und keinen Link zu erfinden.
+
+Feldtyp `text` statt `url` (Abweichung vom Auftrag): Das Admin-Feld `url` (`sw-url-field`, 6.6
+`sw-url-field-deprecated/index.js:7-10, 79-83, 195`; 6.7 `mt-url-field`) setzt immer `http://` oder
+`https://` vor den Wert, aus `mailto:…` würde `https://mailto:…`. Darum prüft das Plugin selbst
+(`ContactUrl`); andere Werte gelten als nicht gesetzt.
 
 API-Schlüssel: privat, nur über `llmApiKey()` lesbar; kein `__toString`, in `var_dump`/`print_r`
 maskiert (`__debugInfo`), nicht in `json_encode`, im Konstruktor `#[\SensitiveParameter]` (erscheint

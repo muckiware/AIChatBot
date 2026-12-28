@@ -37,6 +37,21 @@ final class PluginConfigTest extends TestCase
         }
     }
 
+    public function testKontaktwegIstEinOptionalesTextfeldImVerhalten(): void
+    {
+        $field = $this->field('contactUrl');
+
+        // Not "url": the admin url field forces an http(s):// prefix and would break mailto: addresses.
+        self::assertSame('text', (string) $field['type'], 'Das Feld ist ein Textfeld, damit mailto: möglich ist.');
+        self::assertSame('Behaviour', $this->text($field, 'parent::card/title[not(@lang)]'), 'Das Feld steht in der Karte Verhalten.');
+        self::assertSame([], $field->xpath('defaultValue') ?: [], 'Ohne Standardwert (leer).');
+        self::assertSame([], $field->xpath('required') ?: [], 'Das Feld ist optional.');
+        self::assertStringContainsString('mailto:', $this->text($field, "helpText[@lang='de-DE']"), 'Der Hilfetext nennt die Form mailto:.');
+        self::assertStringContainsString('mailto:', $this->text($field, 'helpText[not(@lang)]'));
+        self::assertNotSame('', $this->text($field, 'label[not(@lang)]'));
+        self::assertNotSame('', $this->text($field, "label[@lang='de-DE']"));
+    }
+
     private function field(string $name): \SimpleXMLElement
     {
         $config = simplexml_load_file(self::CONFIG);

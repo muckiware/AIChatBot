@@ -31,7 +31,7 @@ final readonly class AgentLoop
 
     public function run(AgentRequest $request, ToolExecutorInterface $executor, AgentEventSink $sink): void
     {
-        $prompt = $this->promptBuilder->build($request->language, $request->turns, $request->message, $request->shopNotes, $request->tools, $request->addressForm);
+        $prompt = $this->promptBuilder->build($request->language, $request->turns, $request->message, $request->shopNotes, $request->tools, $request->addressForm, $request->contactUrl);
         $run = new AgentRun($request, $prompt, $executor, $sink);
         $run->deadline = $this->clock->now() + $request->limits->timeBudgetSec;
 

@@ -514,6 +514,19 @@ Die Felder stehen in `config.xml` (Karte „Index“); gelesen werden sie weiter
 | Deutsch | Sprich den Kunden mit Sie an (Sie, Ihnen, Ihr), nie mit Du. | Sprich den Kunden mit Du an (du, dich, dir, dein), nie mit Sie. |
 | Englisch | Address the customer as you; in languages with a formal and an informal form use the formal form of address. | … use the informal form of address. |
 
+- `{{contact}}` (Regel 12, seit Task 5.6a): Regel zum Kontaktweg nach der Einstellung `contactUrl`
+  (`PromptBuilder::CONTACT_RULES`). Regel 7 (Inhaltsfragen ohne Antwort) und Regel 10 (Konten, Bestellungen)
+  verweisen auf den „Kontakt des Shops“; Regel 12 legt fest, was das ist:
+
+| Vorlage | `contactUrl` gesetzt | leer |
+|---|---|---|
+| Deutsch | Verweist du auf den Kontakt des Shops, nenne nur den Kontaktweg aus den Hinweisen des Shops, genau so, wie er dort steht. Erfinde keinen anderen. | Der Shop hat keinen Kontaktweg hinterlegt. Erfinde keinen Kontaktweg, keine E-Mail-Adresse und keinen Link; sag nur, dass sich der Kunde an den Shop wenden kann. |
+| Englisch | When you refer to the shop's contact, only name the contact from the notes from the shop, exactly as written there. Never invent another one. | The shop has not set a contact. Invent no contact channel, no e-mail address and no link; only say that the customer can contact the shop. |
+
+Ist `contactUrl` gesetzt, steht im Abschnitt der Shop-Hinweise (nach `systemPrompt`, auch wenn dieser leer
+ist) die Zeile `Kontaktweg des Shops: <Wert>` bzw. `Contact of the shop: <Wert>`
+(`PromptBuilder::CONTACT_LABELS`). Hintergrund: `docs/e2e-checklist.md`, Prüfung 6 (erfundene Kontaktlinks).
+
 Die Systemnachricht ohne Hinweise des Shops bleibt unter 4.000 Zeichen (Test `PromptBuilderTest`).
 
 ## Wire-Contract der Route (Task 5.2)

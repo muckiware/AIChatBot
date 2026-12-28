@@ -5,6 +5,7 @@ namespace AiChat\Tests\Unit\Service\Settings;
 use AiChat\Service\Settings\AddressForm;
 use AiChat\Service\Settings\AiChatSettings;
 use AiChat\Service\Settings\AiChatSettingsProvider;
+use AiChat\Service\Settings\ContactUrl;
 use AiChat\Service\Settings\EndpointUrl;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -14,6 +15,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(AiChatSettings::class)]
 #[CoversClass(AiChatSettingsProvider::class)]
 #[CoversClass(EndpointUrl::class)]
+#[CoversClass(ContactUrl::class)]
 final class AiChatSettingsTest extends TestCase
 {
     private const PREFIX = 'AiChatPlugin.config.';
@@ -48,6 +50,30 @@ final class AiChatSettingsTest extends TestCase
         self::assertFalse($settings->consentRequired);
         self::assertFalse($settings->dropDataOnUninstall);
         self::assertSame(AddressForm::Sie, $settings->addressForm, 'Ohne Einstellung siezt der Bot.');
+        self::assertSame('', $settings->contactUrl, 'Ohne Angabe gibt es keinen Kontaktweg.');
+    }
+
+    /** @return iterable<string, array{mixed, string}> */
+    public static function contactUrls(): iterable
+    {
+        yield 'Kontaktseite https' => ['https://shop.example/kontakt', 'https://shop.example/kontakt'];
+        yield 'http mit Leerraum' => ['  http://shop.example/kontakt ', 'http://shop.example/kontakt'];
+        yield 'mailto' => ['mailto:service@shop.example', 'mailto:service@shop.example'];
+        yield 'MAILTO groß' => ['MAILTO:service@shop.example', 'MAILTO:service@shop.example'];
+        yield 'nur E-Mail ohne mailto' => ['service@shop.example', ''];
+        yield 'javascript' => ['javascript:alert(1)', ''];
+        yield 'https ohne Host' => ['https://', ''];
+        yield 'mailto ohne Adresse' => ['mailto:', ''];
+        yield 'leer' => ['', ''];
+        yield 'keine Zeichenkette' => [42, ''];
+    }
+
+    #[DataProvider('contactUrls')]
+    public function testKontaktwegNurAlsWebadresseOderMailto(mixed $value, string $expected): void
+    {
+        $this->set('contactUrl', $value, self::SHOP_A);
+
+        self::assertSame($expected, $this->settings(self::SHOP_A)->contactUrl);
     }
 
     /** @return iterable<string, array{mixed, AddressForm}> */

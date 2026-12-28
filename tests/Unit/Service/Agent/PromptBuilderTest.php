@@ -268,6 +268,60 @@ final class PromptBuilderTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{CustomerLanguage, string, string}> */
+    public static function kontaktwege(): iterable
+    {
+        yield 'deutsch' => [new CustomerLanguage('de-DE', 'Deutsch'), PromptBuilder::SHOP_NOTES_HEADINGS['de'], 'Kontaktweg des Shops: '];
+        yield 'englisch' => [new CustomerLanguage('en-GB', 'English'), PromptBuilder::SHOP_NOTES_HEADINGS['en'], 'Contact of the shop: '];
+    }
+
+    #[DataProvider('kontaktwege')]
+    public function testKontaktwegStehtAlsShopHinweisAmEnde(CustomerLanguage $language, string $heading, string $label): void
+    {
+        $system = self::content($this->builder->build($language, [], 'Hallo', '', [], AddressForm::Sie, 'mailto:service@shop.example')->messages[0]);
+
+        self::assertStringEndsWith($heading . "\n" . $label . 'mailto:service@shop.example', $system, 'Auch ohne eigene Hinweise steht der Kontaktweg im Abschnitt des Shops.');
+        self::assertStringNotContainsString('{{', $system);
+    }
+
+    #[DataProvider('kontaktwege')]
+    public function testKontaktwegFolgtDenEigenenHinweisen(CustomerLanguage $language, string $heading, string $label): void
+    {
+        $system = self::content($this->builder->build($language, [], 'Hallo', 'Abholung in Köln.', [], AddressForm::Sie, 'https://shop.example/kontakt')->messages[0]);
+
+        self::assertStringEndsWith($heading . "\nAbholung in Köln.\n" . $label . 'https://shop.example/kontakt', $system);
+        self::assertSame(1, substr_count($system, $heading), 'Ein Abschnitt für Hinweise und Kontaktweg.');
+    }
+
+    public function testMitKontaktwegVerweistDieRegelNurAufDiesen(): void
+    {
+        $german = self::content($this->builder->build(self::german(), [], 'Hallo', '', [], AddressForm::Sie, 'https://shop.example/kontakt')->messages[0]);
+        $english = self::content($this->builder->build(new CustomerLanguage('en-GB', 'English'), [], 'Hello', '', [], AddressForm::Sie, 'https://shop.example/kontakt')->messages[0]);
+
+        self::assertStringContainsString(PromptBuilder::CONTACT_RULES['de']['given'], $german);
+        self::assertStringNotContainsString(PromptBuilder::CONTACT_RULES['de']['none'], $german);
+        self::assertStringContainsString(PromptBuilder::CONTACT_RULES['en']['given'], $english);
+        self::assertStringNotContainsString(PromptBuilder::CONTACT_RULES['en']['none'], $english);
+    }
+
+    #[DataProvider('kontaktwege')]
+    public function testOhneKontaktwegVerbietetDieRegelErfundeneKontakte(CustomerLanguage $language, string $heading): void
+    {
+        $system = self::content($this->builder->build($language, [], 'Hallo', '', [], AddressForm::Sie, '  ')->messages[0]);
+
+        $variant = str_starts_with($language->locale, 'de') ? 'de' : 'en';
+        self::assertStringContainsString(PromptBuilder::CONTACT_RULES[$variant]['none'], $system, 'Regel gegen erfundene Kontaktwege.');
+        self::assertStringNotContainsString(PromptBuilder::CONTACT_RULES[$variant]['given'], $system);
+        self::assertStringNotContainsString($heading, $system, 'Ohne Kontaktweg und Hinweise kein Abschnitt des Shops.');
+        self::assertStringNotContainsString('{{', $system);
+    }
+
+    public function testRegelGegenErfundeneKontakteNenntKontaktwegEmailUndLink(): void
+    {
+        self::assertStringContainsString('keinen Kontaktweg, keine E-Mail-Adresse und keinen Link', PromptBuilder::CONTACT_RULES['de']['none']);
+        self::assertStringContainsString('no contact channel, no e-mail address and no link', PromptBuilder::CONTACT_RULES['en']['none']);
+    }
+
     /**
      * @return iterable<string, array{CustomerLanguage}>
      */
