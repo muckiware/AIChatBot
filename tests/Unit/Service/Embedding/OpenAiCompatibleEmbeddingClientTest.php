@@ -5,6 +5,8 @@ namespace AiChat\Tests\Unit\Service\Embedding;
 use AiChat\Service\Embedding\EmbeddingConfig;
 use AiChat\Service\Embedding\EmbeddingException;
 use AiChat\Service\Embedding\OpenAiCompatibleEmbeddingClient;
+use AiChat\Service\Logging\EndpointRequestLog;
+use AiChat\Tests\Unit\Service\Agent\RecordingLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -13,6 +15,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 #[CoversClass(OpenAiCompatibleEmbeddingClient::class)]
 #[CoversClass(EmbeddingConfig::class)]
 #[CoversClass(EmbeddingException::class)]
+#[CoversClass(EndpointRequestLog::class)]
 final class OpenAiCompatibleEmbeddingClientTest extends TestCase
 {
     private const FAKE_KEY = 'sk-unit-test-not-a-real-key';
@@ -178,6 +181,46 @@ final class OpenAiCompatibleEmbeddingClientTest extends TestCase
     {
         $this->expectException(\InvalidArgumentException::class);
         $this->config(timeout: 0);
+    }
+
+    public function testJeBatchEineLogzeileMitDienstHostStatusDauerUndZahlDerEingabenOhneInhalt(): void
+    {
+        $logger = new RecordingLogger();
+        $texts = array_map(static fn (int $i): string => 'Kauf widerrufen ' . $i, range(0, 19));
+
+        (new OpenAiCompatibleEmbeddingClient($this->recordingClient($this->okResponse(16), $this->okResponse(4)), $logger))
+            ->embed($texts, $this->config(apiKey: self::FAKE_KEY, batchSize: 16));
+
+        self::assertCount(2, $logger->records, 'Eine Logzeile je HTTP-Anfrage (zwei Batches).');
+        self::assertSame([16, 4], array_map(static fn (array $r): mixed => $r['context']['inputs'] ?? null, $logger->records));
+        $record = $logger->records[0];
+        self::assertSame('info', $record['level']);
+        self::assertSame('embedding', $record['context']['service'] ?? null);
+        self::assertSame('api.example.test', $record['context']['host'] ?? null);
+        self::assertSame(200, $record['context']['status'] ?? null);
+        self::assertIsInt($record['context']['durationMs'] ?? null);
+        self::assertStringContainsString('service=embedding host=api.example.test status=200', $record['message']);
+        self::assertStringContainsString('inputs=16', $record['message']);
+        $log = serialize($logger->records);
+        foreach (['Kauf widerrufen', self::FAKE_KEY, 'test-embed', '/v1/embeddings'] as $forbidden) {
+            self::assertStringNotContainsString($forbidden, $log, 'Nicht im Log: ' . $forbidden);
+        }
+    }
+
+    public function testFehlgeschlageneAnfrageWirdMitStatusProtokolliert(): void
+    {
+        $logger = new RecordingLogger();
+        try {
+            (new OpenAiCompatibleEmbeddingClient($this->recordingClient(new MockResponse('{"error":"Kauf"}', ['http_code' => 401])), $logger))
+                ->embed(['Kauf widerrufen'], $this->config());
+            self::fail('Bei HTTP 401 muss eine EmbeddingException fliegen');
+        } catch (EmbeddingException) {
+        }
+
+        self::assertCount(1, $logger->records);
+        self::assertSame(401, $logger->records[0]['context']['status'] ?? null);
+        self::assertSame(1, $logger->records[0]['context']['inputs'] ?? null);
+        self::assertStringNotContainsString('Kauf', serialize($logger->records));
     }
 
     private function config(string $apiKey = '', int $dimensions = 0, int $batchSize = 16, int $timeout = 30): EmbeddingConfig

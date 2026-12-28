@@ -2,6 +2,9 @@
 
 namespace AiChat\Service\Llm;
 
+use AiChat\Service\Logging\EndpointRequestLog;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
@@ -11,20 +14,38 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * into text (passed on fragment by fragment), tool calls and token usage.
  * An endpoint that ignores "stream" and answers with Content-Type application/json is rejected with an
  * LlmException (HTTP status, no body); a stream without Content-Type header is accepted.
+ * Every call gets one log line without content (EndpointRequestLog), also when it fails or is aborted.
  */
 final readonly class OpenAiCompatibleLlmClient implements LlmClientInterface
 {
     public const MAX_ERROR_SNIPPET_CHARS = 200;
 
-    public function __construct(private HttpClientInterface $httpClient)
-    {
+    private EndpointRequestLog $requestLog;
+
+    public function __construct(
+        private HttpClientInterface $httpClient,
+        ?LoggerInterface $logger = null,
+    ) {
+        $this->requestLog = new EndpointRequestLog($logger ?? new NullLogger());
     }
 
     public function stream(LlmConfig $config, array $messages, array $tools, callable $onToken): LlmResult
     {
-        $response = $this->send($config, $this->options($config, $messages, $tools));
+        $startedAt = hrtime(true);
+        $status = 0;
+        $result = null;
+        try {
+            $response = $this->send($config, $this->options($config, $messages, $tools));
+            $status = $response->getStatusCode();
 
-        return $this->read($response, $config, $onToken);
+            return $result = $this->read($response, $config, $onToken);
+        } catch (LlmException $exception) {
+            $status = $exception->getStatusCode() ?: $status;
+
+            throw $exception;
+        } finally {
+            $this->requestLog->chat($config->baseUrl, $status, $startedAt, $result);
+        }
     }
 
     /** @param array<string, mixed> $options */

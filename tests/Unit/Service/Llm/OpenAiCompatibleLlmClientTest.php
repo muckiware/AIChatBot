@@ -9,6 +9,8 @@ use AiChat\Service\Llm\LlmResult;
 use AiChat\Service\Llm\LlmToolCall;
 use AiChat\Service\Llm\OpenAiCompatibleLlmClient;
 use AiChat\Service\Llm\SseParser;
+use AiChat\Service\Logging\EndpointRequestLog;
+use AiChat\Tests\Unit\Service\Agent\RecordingLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -22,6 +24,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 #[CoversClass(LlmToolCall::class)]
 #[CoversClass(LlmException::class)]
 #[CoversClass(SseParser::class)]
+#[CoversClass(EndpointRequestLog::class)]
 final class OpenAiCompatibleLlmClientTest extends TestCase
 {
     private const API_KEY = 'sk-test-geheim-123';
@@ -342,9 +345,97 @@ final class OpenAiCompatibleLlmClientTest extends TestCase
     /**
      * @param list<array<string, mixed>> $tools
      */
-    private function callClient(MockResponse $response, array $tools = [], ?LlmConfig $config = null): LlmResult
+    public function testJeAnfrageEineLogzeileMitDienstHostStatusDauerTokenWerkzeugenUndFinishReason(): void
     {
-        $client = new OpenAiCompatibleLlmClient(new MockHttpClient($response));
+        $logger = new RecordingLogger();
+        $response = self::stream([
+            self::delta(['content' => 'Geheime Antwort']),
+            self::delta(['tool_calls' => [['index' => 0, 'id' => 'c1', 'function' => ['name' => 'search_products', 'arguments' => '{"term":"grill"}']]]]),
+            self::delta(['tool_calls' => [['index' => 1, 'id' => 'c2', 'function' => ['name' => 'get_facets', 'arguments' => '{"term":"grill"}']]]]),
+            self::delta([], 'tool_calls'),
+            ['choices' => [], 'usage' => ['prompt_tokens' => 1450, 'completion_tokens' => 37]],
+        ]);
+
+        $this->callClient($response, [self::toolDefinition()], null, $logger);
+
+        self::assertCount(1, $logger->records, 'Genau eine Logzeile je Anfrage.');
+        $record = $logger->records[0];
+        self::assertSame('info', $record['level']);
+        $context = $record['context'];
+        self::assertSame('llm', $context['service'] ?? null);
+        self::assertSame('llm.example', $context['host'] ?? null, 'Nur der Host, kein Pfad.');
+        self::assertSame(200, $context['status'] ?? null);
+        self::assertIsInt($context['durationMs'] ?? null);
+        self::assertGreaterThanOrEqual(0, $context['durationMs']);
+        self::assertSame(1450, $context['promptTokens'] ?? null);
+        self::assertSame(37, $context['completionTokens'] ?? null);
+        self::assertSame(2, $context['toolCalls'] ?? null);
+        self::assertSame('tool_calls', $context['finishReason'] ?? null);
+        self::assertStringContainsString('service=llm host=llm.example status=200', $record['message'], 'Die Werte stehen auch in der Meldung (dev.sw.log gibt den Kontext nicht aus).');
+        self::assertStringContainsString('promptTokens=1450 completionTokens=37 toolCalls=2 finishReason=tool_calls', $record['message']);
+        $this->assertNoContentInLog($logger, ['Hallo', 'Geheime Antwort', 'grill', '/v1', 'chat/completions']);
+    }
+
+    public function testHttpFehlerWirdMitStatusProtokolliert(): void
+    {
+        $logger = new RecordingLogger();
+        try {
+            $this->callClient(new MockResponse('{"error":"Hallo ' . self::API_KEY . '"}', ['http_code' => 429]), [], null, $logger);
+            self::fail('Erwartet wurde eine LlmException.');
+        } catch (LlmException) {
+        }
+
+        self::assertCount(1, $logger->records);
+        self::assertSame(429, $logger->records[0]['context']['status'] ?? null);
+        self::assertNull($logger->records[0]['context']['promptTokens'] ?? null, 'Ohne Antwort kein Verbrauch.');
+        $this->assertNoContentInLog($logger, ['Hallo']);
+    }
+
+    public function testTransportfehlerWirdMitStatus0Protokolliert(): void
+    {
+        $logger = new RecordingLogger();
+        try {
+            $this->callClient(new MockResponse('', ['error' => 'Verbindung zu ' . self::API_KEY . ' fehlgeschlagen']), [], null, $logger);
+            self::fail('Erwartet wurde eine LlmException.');
+        } catch (LlmException) {
+        }
+
+        self::assertSame(0, $logger->records[0]['context']['status'] ?? null);
+        $this->assertNoContentInLog($logger, []);
+    }
+
+    public function testAbbruchDurchDenAufruferWirdOhneVerbrauchProtokolliert(): void
+    {
+        $logger = new RecordingLogger();
+        $client = new OpenAiCompatibleLlmClient(new MockHttpClient(self::stream([self::delta(['content' => 'Hal']), self::delta(['content' => 'lo'])])), $logger);
+
+        try {
+            $client->stream(new LlmConfig('https://llm.example/v1', self::API_KEY, 'gpt-test'), self::MESSAGES, [], static function (): void {
+                throw new \RuntimeException('Zeitlimit');
+            });
+            self::fail('Die Ausnahme des Aufrufers wird weitergereicht.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('Zeitlimit', $e->getMessage());
+        }
+
+        self::assertCount(1, $logger->records, 'Auch ein abgebrochener Aufruf erhält seine Logzeile.');
+        self::assertSame(200, $logger->records[0]['context']['status'] ?? null);
+        self::assertTrue($logger->records[0]['context']['aborted'] ?? null, 'Der Abbruch ist gekennzeichnet.');
+        self::assertNull($logger->records[0]['context']['promptTokens'] ?? null, 'Der Endpunkt liefert den Verbrauch erst am Ende des Stroms.');
+    }
+
+    /** @param list<string> $forbidden */
+    private function assertNoContentInLog(RecordingLogger $logger, array $forbidden): void
+    {
+        $log = serialize($logger->records);
+        foreach ([...$forbidden, self::API_KEY, 'Bearer'] as $text) {
+            self::assertStringNotContainsString($text, $log, 'Nicht im Log: ' . $text);
+        }
+    }
+
+    private function callClient(MockResponse $response, array $tools = [], ?LlmConfig $config = null, ?RecordingLogger $logger = null): LlmResult
+    {
+        $client = new OpenAiCompatibleLlmClient(new MockHttpClient($response), $logger);
 
         return $client->stream(
             $config ?? new LlmConfig('https://llm.example/v1', self::API_KEY, 'gpt-test'),

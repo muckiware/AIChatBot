@@ -140,6 +140,36 @@ Ohne oder mit falschem `sw-access-key` antwortet die Store-API selbst (JSON-Fehl
 Ins PSR-Log kommen nur Ereigniscode (`AiChat request rejected`, `AiChat agent turn …`), Werkzeugname,
 Dauer, Treffer und Exception-Klassen; nie Frage, Antwort, Sitzungs-ID, IP oder Schlüssel.
 
+### Anfragen an Modell- und Embedding-Endpunkt (seit Task 5.6a)
+
+Herkunft: `docs/e2e-checklist.md`, Prüfung 10 und offener Punkt 8. `MuckiLogPlugin` dekoriert
+`Symfony\Contracts\HttpClient\HttpClientInterface` (`HttpClientLoggerDecorator`, `decoration-priority="500"`)
+und schreibt URL, Kopfzeilen und **Body** jeder Anfrage nach `var/log/outbound-http.muwa.log`. Der
+Embedding-Client bekam diesen Alias per Autowiring; so standen Suchanfragen aus Kundenfragen im Log. Der
+Chat-Client nutzte den Dienst `http_client` direkt und stand dort nicht, aber im Kanal `http_client` von
+`dev.log` (nur URLs).
+
+- **Eigener HTTP-Client:** Beide Clients bekommen den Dienst `aichat.http_client`, erzeugt mit
+  `Symfony\Component\HttpClient\HttpClient::create()` (`services.xml`). Dekoratoren hängen an Dienst-IDs
+  (`http_client`, `HttpClientInterface`); dieser Dienst hat keine. Das reicht für MuckiLogPlugin, ohne es
+  zu ändern. Es entfallen damit auch die Einträge im Kanal `http_client` von `dev.log` und
+  framework-weite Optionen von `http_client` (z. B. `framework.http_client.default_options`); Zeitlimits
+  setzt das Plugin je Anfrage selbst.
+- **Eigene Logzeile** (`EndpointRequestLog`, Level info) je HTTP-Anfrage, auch bei Fehler oder Abbruch:
+
+  ```
+  AiChat endpoint request service=llm host=llm.aihosting.mittwald.de status=200 durationMs=424 promptTokens=1507 completionTokens=15 toolCalls=1 finishReason=tool_calls aborted=no
+  AiChat endpoint request service=embedding host=llm.aihosting.mittwald.de status=200 durationMs=60 inputs=1
+  ```
+
+  Dieselben Werte stehen im Kontext (`service`, `host`, `status`, `durationMs`, …), in der Meldung zusätzlich,
+  weil `dev.sw.log` den Kontext nicht ausgibt. `status` 0 = Transportfehler; ohne vollständige Antwort
+  stehen die Token als `-` (`null`). `aborted=yes`: Der Strom wurde vor seinem Ende abgebrochen (Zeitlimit
+  des Zugs). Nie im Log: Pfad der URL, Body, Frage, Antwort, Modellname, Schlüssel.
+- Nachweis am Entwicklungsshop (Task 5.6a): eine Inhaltsfrage über die Route (Chat, Embedding, Chat)
+  ergab drei Zeilen in `var/log/dev.sw.log`; `outbound-http.muwa.log` (bei aktivem `activeHttpLogging`)
+  und `dev.log` erhielten keinen Eintrag für den Endpunkt.
+
 ## Registrierung (6.6 und 6.7)
 
 - **Route:** `src/Resources/config/routes.xml`. `Shopware\Core\Framework\Bundle::configureRoutes()` lädt

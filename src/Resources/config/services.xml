@@ -82,11 +82,24 @@
         <service id="AiChat\Service\Retrieval\ContentRetrieverInterface" alias="AiChat\Service\Retrieval\PluginContentRetriever"/>
 
         <!--
-            LLM client (Task 4.1): Symfony's http_client service, the same one the embedding client gets by
-            autowiring HttpClientInterface; the agent (Task 4.3) uses it through LlmClientInterface.
+            Own HTTP client for the model and embedding endpoints (Task 5.6a): created by HttpClient::create(),
+            not taken from the container's http_client / HttpClientInterface. Other plugins decorate those
+            (e.g. MuckiLogPlugin decorates HttpClientInterface and logs URL and body of every request), which
+            would write embedding inputs (derived from customer questions) to their logs. Decorators target
+            service ids, so this separate service gets none. The plugin logs its requests itself, without
+            content (EndpointRequestLog).
         -->
+        <service id="aichat.http_client" class="Symfony\Contracts\HttpClient\HttpClientInterface">
+            <factory class="Symfony\Component\HttpClient\HttpClient" method="create"/>
+        </service>
+
+        <!-- LLM client (Task 4.1); the agent (Task 4.3) uses it through LlmClientInterface. -->
         <service id="AiChat\Service\Llm\OpenAiCompatibleLlmClient">
-            <argument key="$httpClient" type="service" id="http_client"/>
+            <argument key="$httpClient" type="service" id="aichat.http_client"/>
+        </service>
+
+        <service id="AiChat\Service\Embedding\OpenAiCompatibleEmbeddingClient">
+            <argument key="$httpClient" type="service" id="aichat.http_client"/>
         </service>
 
         <!-- Public so the test kernel can replace the chat model by a scripted fake (Task 5.2). -->

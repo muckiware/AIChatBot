@@ -2,16 +2,27 @@
 
 namespace AiChat\Service\Embedding;
 
+use AiChat\Service\Logging\EndpointRequestLog;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
-/** Calls POST {baseUrl}/embeddings in batches and returns the vectors in input order. */
+/**
+ * Calls POST {baseUrl}/embeddings in batches and returns the vectors in input order. Every request gets
+ * one log line without content (EndpointRequestLog: host, status, duration, number of inputs).
+ */
 final readonly class OpenAiCompatibleEmbeddingClient implements EmbeddingClientInterface
 {
     public const MAX_ERROR_SNIPPET_CHARS = 200;
 
-    public function __construct(private HttpClientInterface $httpClient)
-    {
+    private EndpointRequestLog $requestLog;
+
+    public function __construct(
+        private HttpClientInterface $httpClient,
+        ?LoggerInterface $logger = null,
+    ) {
+        $this->requestLog = new EndpointRequestLog($logger ?? new NullLogger());
     }
 
     public function embed(array $texts, EmbeddingConfig $config): array
@@ -33,12 +44,16 @@ final readonly class OpenAiCompatibleEmbeddingClient implements EmbeddingClientI
      */
     private function embedBatch(array $batch, EmbeddingConfig $config): array
     {
+        $startedAt = hrtime(true);
+        $statusCode = 0;
         try {
             $response = $this->httpClient->request('POST', rtrim($config->baseUrl, '/') . '/embeddings', $this->options($batch, $config));
             $statusCode = $response->getStatusCode();
             $body = $response->getContent(false);
         } catch (TransportExceptionInterface $e) {
             throw EmbeddingException::connectionFailed($this->redact($e->getMessage(), $config->apiKey));
+        } finally {
+            $this->requestLog->embedding($config->baseUrl, $statusCode, $startedAt, \count($batch));
         }
 
         if ($statusCode >= 400) {
