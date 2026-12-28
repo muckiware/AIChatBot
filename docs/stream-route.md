@@ -165,10 +165,23 @@ Chat-Client nutzte den Dienst `http_client` direkt und stand dort nicht, aber im
   Dieselben Werte stehen im Kontext (`service`, `host`, `status`, `durationMs`, …), in der Meldung zusätzlich,
   weil `dev.sw.log` den Kontext nicht ausgibt. `status` 0 = Transportfehler; ohne vollständige Antwort
   stehen die Token als `-` (`null`). `aborted=yes`: Der Strom wurde vor seinem Ende abgebrochen (Zeitlimit
-  des Zugs). Nie im Log: Pfad der URL, Body, Frage, Antwort, Modellname, Schlüssel.
+  des Zugs), siehe unten. Nie im Log: Pfad der URL, Body, Frage, Antwort, Modellname, Schlüssel.
 - Nachweis am Entwicklungsshop (Task 5.6a): eine Inhaltsfrage über die Route (Chat, Embedding, Chat)
   ergab drei Zeilen in `var/log/dev.sw.log`; `outbound-http.muwa.log` (bei aktivem `activeHttpLogging`)
   und `dev.log` erhielten keinen Eintrag für den Endpunkt.
+
+### Token bei Abbruch durch das Zeitlimit (Task 5.6a)
+
+Endet ein Modellaufruf durch das Zeitlimit des Zugs (`time_limit`), bucht die Route dessen Token nicht.
+Der Endpunkt liefert den Verbrauch nur im letzten Chunk des Stroms (`stream_options.include_usage`,
+`choices: []` mit `usage`, nach dem Chunk mit `finish_reason`). Das Zeitlimit greift im Token-Callback
+(`AgentLoop::checkTime()`), der Client hört dann auf zu lesen und bricht die Antwort ab
+(`AgentTimeLimitReached`); bis dahin ist kein `usage` angekommen. Weiterlesen bis zum Ende würde das
+Zeitlimit aushebeln, eine Schätzung ist nicht erwünscht. Darum gilt: Die Token der vorher vollständig
+beendeten Aufrufe des Zugs werden gebucht (`done.usage`), die des abgebrochenen nicht; die Logzeile des
+Aufrufs zeigt `aborted=yes` ohne Token. In der End-to-End-Prüfung fehlten so etwa 1.500 Token
+(2.918 statt etwa 4.400). Das Tagesbudget kann dadurch um den Verbrauch abgebrochener Aufrufe
+überschritten werden.
 
 ## Registrierung (6.6 und 6.7)
 
