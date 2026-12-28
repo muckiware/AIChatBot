@@ -14,13 +14,15 @@ use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\NotFilter;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\OrFilter;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\RangeFilter;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Grouping\FieldGrouping;
+use Shopware\Core\Framework\DataAbstractionLayer\Search\Sorting\FieldSorting;
 use Shopware\Core\Framework\Uuid\Uuid;
 use Shopware\Core\System\SalesChannel\SalesChannelContext;
 
 /**
  * Criteria for search_products on sales_channel.product.repository (same effect in 6.6 and 6.7):
  * search visibility, one hit per product family (displayGroup), all words of a multi-word term (at most
- * four), and only the filters the model passed.
+ * four), and only the filters the model passed. Without a term (missing or empty after trim) the term search
+ * is left out and the hits are sorted by name.
  */
 final class ProductSearchCriteriaBuilder
 {
@@ -38,6 +40,10 @@ final class ProductSearchCriteriaBuilder
         $criteria = $this->buildWithoutLimit($arguments, $context);
         $criteria->setLimit($limit);
         $criteria->setTotalCountMode(Criteria::TOTAL_COUNT_MODE_EXACT);
+        if (self::term($arguments) === '') {
+            // Without a term there is no score: a stable order by name instead.
+            $criteria->addSorting(new FieldSorting('name', FieldSorting::ASCENDING), new FieldSorting('id', FieldSorting::ASCENDING));
+        }
 
         return $criteria;
     }
@@ -56,7 +62,7 @@ final class ProductSearchCriteriaBuilder
         $criteria->addFilter(new NotFilter(NotFilter::CONNECTION_AND, [new EqualsFilter('displayGroup', null)]));
         $criteria->addGroupField(new FieldGrouping('displayGroup'));
 
-        $term = \is_string($arguments['term'] ?? null) ? trim($arguments['term']) : '';
+        $term = self::term($arguments);
         if ($term !== '') {
             // setTerm() ranks and OR-combines the words; the words filter requires all of them (2-4 words).
             $criteria->setTerm($term);
@@ -126,6 +132,16 @@ final class ProductSearchCriteriaBuilder
             ]),
             array_values($groups)
         ));
+    }
+
+    /**
+     * The search term after trim; '' if missing or empty (then no term search).
+     *
+     * @param array<array-key, mixed> $arguments
+     */
+    private static function term(array $arguments): string
+    {
+        return \is_string($arguments['term'] ?? null) ? trim($arguments['term']) : '';
     }
 
     /**

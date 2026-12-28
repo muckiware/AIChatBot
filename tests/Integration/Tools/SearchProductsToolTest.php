@@ -204,6 +204,26 @@ final class SearchProductsToolTest extends TestCase
         self::assertSame(['AICHAT-1'], array_keys($this->itemsByFamily($data)), 'Nur die ersten vier Wörter müssen zutreffen.');
     }
 
+    public function testOhneSuchbegriffLiefertAlleProduktfamilienNachNameSortiert(): void
+    {
+        $data = $this->search([]);
+
+        self::assertSame(4, $data['total'], 'Ohne term: alle per Suche sichtbaren Produktfamilien des Sales Channels.');
+        self::assertSame(
+            ['Grüner Tee', 'Kaffee Bohnen Premium', 'Kaffee Crema', 'Kaffee Espresso'],
+            array_column($data['items'], 'name'),
+            'Ohne Suchbegriff (kein Score) sind die Treffer nach Name sortiert.'
+        );
+    }
+
+    public function testLeererSuchbegriffEntfaelltFilterUndLimitGeltenWeiter(): void
+    {
+        $data = $this->search(['term' => '   ', 'price_max' => 30, 'limit' => 1]);
+
+        self::assertSame(2, $data['total'], 'Nur der Preisfilter wirkt: Grüner Tee (10 €) und Kaffee Crema (25 €).');
+        self::assertSame(['Grüner Tee'], array_column($data['items'], 'name'), 'limit 1 liefert den ersten Treffer nach Name.');
+    }
+
     public function testUngueltigeArgumenteRufenDasRepositoryNichtAuf(): void
     {
         $repository = $this->createMock(SalesChannelRepository::class);
@@ -301,7 +321,8 @@ final class SearchProductsToolTest extends TestCase
         self::assertSame('search_products', $this->tool->name());
         self::assertNotSame('', $this->tool->description());
         $parameters = $this->tool->parameters();
-        self::assertSame(['term'], $parameters['required']);
+        self::assertSame([], $parameters['required'], 'term ist optional (allgemeine Fragen ohne Suchbegriff).');
+        self::assertStringContainsString('Optional', $parameters['properties']['term']['description'] ?? '', 'Die Beschreibung von term nennt ihn optional.');
         self::assertSame(['term', 'category_ids', 'properties', 'manufacturer_ids', 'price_min', 'price_max', 'limit'],array_keys((array) $parameters['properties']));
     }
 

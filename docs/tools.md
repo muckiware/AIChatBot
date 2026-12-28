@@ -70,7 +70,7 @@ Klassen: `SearchProductsTool` (Werkzeug), `ProductSearchCriteriaBuilder` (Criter
 
 | Argument | Typ | Bedeutung |
 |---|---|---|
-| `term` | string, **Pflicht** | Suchbegriff aus der Kundenfrage |
+| `term` | string, optional (seit Task 5.6b; `required` ist `[]`) | Suchbegriff aus der Kundenfrage; fehlt er oder ist er nach `trim` leer, entfällt die Termsuche |
 | `category_ids` | array<string> | Kategorie-IDs (hex), ODER-verknüpft, inkl. Unterkategorien |
 | `properties` | array<string> | Options-IDs (hex); innerhalb einer Eigenschaftsgruppe ODER, zwischen Gruppen UND |
 | `manufacturer_ids` | array<string> | Hersteller-IDs (hex), ODER-verknüpft (z. B. aus `get_facets`) |
@@ -92,6 +92,7 @@ was das Modell übergeben hat; dazu kommen immer zwei Shop-Regeln:
 | Sichtbarkeit (immer) | `ProductAvailableFilter($salesChannelId, VISIBILITY_SEARCH)` – wie die Store-API-Suche; ohne ihn setzt die Definition nur `VISIBILITY_LINK` |
 | Eine Zeile je Produktfamilie (immer) | `addGroupField(new FieldGrouping('displayGroup'))` + `NotFilter(AND, [EqualsFilter('displayGroup', null)])` – wie `ProductListingLoader`. `NotEqualsFilter` gibt es erst ab 6.7. |
 | `term` | `setTerm()` nur, wenn nach `trim` nicht leer. DAL-Termsuche über die `SearchRanking`-Felder (Name, Nummer, Keywords …), nach Score sortiert. Bei 2–4 Wörtern müssen **alle** zutreffen (UND, seit Task 5.6a, `ProductTermWordsFilter`, siehe unten) |
+| kein `term` | Kein `setTerm()`, kein Wortfilter; nur in `build()` (nicht in `buildWithoutLimit()`): `FieldSorting('name', ASC)`, dann `FieldSorting('id', ASC)` (seit Task 5.6b, siehe unten) |
 | `limit` | `setLimit()`, `TOTAL_COUNT_MODE_EXACT` |
 | `category_ids` | `EqualsAnyFilter('categoriesRo.id', $ids)` – wie das Listing; `categoriesRo` enthält auch die Elternkategorien der Zuordnung |
 | `properties` | Wie `PropertyListingFilterHandler`: Optionen per SQL nach `property_group_id` gruppiert; je Gruppe `OrFilter([EqualsAnyFilter('optionIds'), EqualsAnyFilter('propertyIds')])`, Gruppen per `AndFilter`. Unbekannte IDs bilden eine eigene Gruppe und führen damit zu keinem Treffer (sie heben den Filter nicht auf). |
@@ -133,6 +134,27 @@ Umsetzung in einer Abfrage, ohne die Suchkonfiguration anzufassen: `ProductSearc
 
 Beispiel (Test `SearchProductsToolTest`): „Kaffee Crema“ fand mit ODER alle drei Kaffee-Familien, jetzt nur
 „Kaffee Crema“; „Crema Espresso“ fand zwei Familien, jetzt keine (`isEmpty`).
+
+### Suche ohne Suchbegriff (seit Task 5.6b)
+
+Befund der End-to-End-Prüfung (`docs/e2e-checklist.md`, Prüfung 3 und offener Punkt 3): Weil `term` Pflicht
+war, machte das Modell aus allgemeinen Fragen („Zeig mir Produkte unter 25 €“) einen Begriff wie
+`"Produkte"`, und die Termsuche fand nichts.
+
+- `term` ist optional (`required` `[]`); Werkzeug- und Feldbeschreibung sagen dem Modell, dass es ihn bei
+  allgemeinen Fragen („Was gibt es Neues?“, „Zeig mir Grills unter 100 €“ mit `category_ids`) weglassen soll.
+- Fehlt `term` oder ist er nach `trim` leer, bleibt der Suchbegriff weg. Sichtbarkeit, Gruppierung je
+  Produktfamilie, alle übergebenen Filter und `limit` gelten unverändert.
+- Ohne Begriff gibt es keinen Score; `build()` sortiert darum nach `name` (übersetzt, Varianten erben ihn),
+  bei gleichem Namen nach `id`. Mit Begriff bleibt die Rangfolge nach Score. `buildWithoutLimit()` (für
+  `get_facets`) sortiert nicht.
+- Die UND-Regel für mehrere Wörter gilt unverändert, sobald ein Begriff da ist.
+- `get_facets` und `get_categories` behalten `term` als Pflichtfeld (bei `get_facets` steht ein leerer
+  Begriff schon bisher für die ganze Treffermenge).
+
+Beispiel (Test `SearchProductsToolTest`): ohne Argumente alle vier Familien in der Reihenfolge „Grüner Tee“,
+„Kaffee Bohnen Premium“, „Kaffee Crema“, „Kaffee Espresso“; `term` `"   "` mit `price_max` 30 und `limit` 1:
+`total` 2, ein Item „Grüner Tee“.
 
 ### Ergebnis
 

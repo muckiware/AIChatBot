@@ -20,7 +20,7 @@ final class SearchProductsTool implements ToolInterface
     private const PARAMETERS = [
         'type' => 'object',
         'properties' => [
-            'term' => ['type' => 'string', 'description' => 'Search term from the customer question, e.g. a product name or kind of product.'],
+            'term' => ['type' => 'string', 'description' => 'Optional search term from the customer question, e.g. a product name or kind of product. All words must match. Leave it out for general questions without a product term (e.g. "What is new?"); then only the filters apply.'],
             'category_ids' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Optional category ids (32-char hex). Matches products in any of them, including subcategories.'],
             'properties' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Optional property option ids (32-char hex). Options of one property group are OR-combined, different groups AND-combined.'],
             'manufacturer_ids' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Optional manufacturer ids (32-char hex). Matches products of any of them.'],
@@ -28,7 +28,7 @@ final class SearchProductsTool implements ToolInterface
             'price_max' => ['type' => 'number', 'minimum' => 0, 'description' => 'Optional maximum price in the shop currency.'],
             'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 20, 'description' => 'Maximum number of products to return, default 8.'],
         ],
-        'required' => ['term'],
+        'required' => [],
         'additionalProperties' => false,
     ];
 
@@ -50,7 +50,8 @@ final class SearchProductsTool implements ToolInterface
 
     public function description(): string
     {
-        return 'Search the shop\'s products by term, optionally filtered by categories, property options and price range. '
+        return 'Search the shop\'s products by an optional term, optionally filtered by categories, property options, manufacturers and price range. '
+            . 'Without a term all products matching the filters are returned, sorted by name. '
             . 'Returns the number of matching products and for each: name, product number, price, currency and link. '
             . 'Use it for every question about products or prices; never invent products.';
     }
