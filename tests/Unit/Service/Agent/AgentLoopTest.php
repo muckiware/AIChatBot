@@ -17,6 +17,7 @@ use AiChat\Service\Agent\ToolResultEvents;
 use AiChat\Service\Llm\LlmConfig;
 use AiChat\Service\Llm\LlmException;
 use AiChat\Service\Llm\LlmToolCall;
+use AiChat\Service\Settings\AddressForm;
 use AiChat\Service\Tools\ToolInterface;
 use AiChat\Service\Tools\ToolResult;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -434,14 +435,44 @@ final class AgentLoopTest extends TestCase
 
         $this->runTurn($client, $this->executor(), language: new CustomerLanguage('de-AT', 'Deutsch'));
 
-        self::assertSame(AgentErrorCode::PROVIDER_UNAVAILABLE_DE, $this->sink->events[0]->data['message']);
+        self::assertSame(AgentErrorCode::PROVIDER_UNAVAILABLE_DE_SIE, $this->sink->events[0]->data['message']);
+    }
+
+    public function testErrorEreignisTraegtDieMeldungInDerEingestelltenAnrede(): void
+    {
+        $this->runTurn(new ScriptedLlmClient([LlmException::connectionFailed('timeout')]), $this->executor(), addressForm: AddressForm::Du);
+
+        self::assertSame(AgentErrorCode::PROVIDER_UNAVAILABLE_DE_DU, $this->sink->events[0]->data['message'], 'Du-Fassung bei addressForm du.');
+    }
+
+    public function testBudgetFehlerTraegtDieMeldungInDerEingestelltenAnrede(): void
+    {
+        $client = new ScriptedLlmClient([
+            new ScriptedStep([], [new LlmToolCall('c1', 'get_product', '{"id":"p1"}')], promptTokens: 80, completionTokens: 20),
+            ScriptedStep::text('nie erreicht'),
+        ]);
+
+        $this->runTurn($client, $this->executor(), new AgentLimits(tokenBudget: 100), addressForm: AddressForm::Du);
+
+        self::assertSame(AgentErrorCode::BUDGET_EXCEEDED_DE_DU, $this->sink->events[0]->data['message']);
+    }
+
+    public function testDieAnredeErreichtDenPrompt(): void
+    {
+        $client = new ScriptedLlmClient([ScriptedStep::text('Gern.')]);
+
+        $this->runTurn($client, $this->executor(), addressForm: AddressForm::Du);
+
+        $system = $client->calls[0]['messages'][0]['content'] ?? null;
+        self::assertIsString($system);
+        self::assertStringContainsString('mit Du an', $system, 'Die Schleife gibt die Anrede an den Prompt weiter.');
     }
 
     public function testRateLimitHatEigenenCodeUndMeldungAufDeutschUndEnglisch(): void
     {
         self::assertSame('RATE_LIMIT', AgentErrorCode::RateLimit->value, 'Der Code für das Rate-Limit lautet RATE_LIMIT.');
         self::assertSame(
-            AgentErrorCode::RATE_LIMIT_DE,
+            AgentErrorCode::RATE_LIMIT_DE_SIE,
             AgentErrorCode::RateLimit->message(new CustomerLanguage('de-DE', 'Deutsch')),
             'Deutsche Meldung für de-DE.'
         );
@@ -450,15 +481,15 @@ final class AgentLoopTest extends TestCase
             AgentErrorCode::RateLimit->message(new CustomerLanguage('en-GB', 'English')),
             'Englische Meldung für en-GB.'
         );
-        self::assertNotSame(AgentErrorCode::RATE_LIMIT_DE, AgentErrorCode::RATE_LIMIT_EN, 'Die beiden Meldungen unterscheiden sich.');
+        self::assertNotSame(AgentErrorCode::RATE_LIMIT_DE_SIE, AgentErrorCode::RATE_LIMIT_EN, 'Die beiden Meldungen unterscheiden sich.');
     }
 
     /** @return iterable<string, array{AgentErrorCode, string, string, string}> */
     public static function routeErrorCodes(): iterable
     {
         yield 'abgeschaltet' => [AgentErrorCode::Disabled, 'DISABLED', AgentErrorCode::DISABLED_DE, AgentErrorCode::DISABLED_EN];
-        yield 'Rate-Limit' => [AgentErrorCode::RateLimit, 'RATE_LIMIT', AgentErrorCode::RATE_LIMIT_DE, AgentErrorCode::RATE_LIMIT_EN];
-        yield 'ungültige Eingabe' => [AgentErrorCode::InvalidInput, 'INVALID_INPUT', AgentErrorCode::INVALID_INPUT_DE, AgentErrorCode::INVALID_INPUT_EN];
+        yield 'Rate-Limit' => [AgentErrorCode::RateLimit, 'RATE_LIMIT', AgentErrorCode::RATE_LIMIT_DE_SIE, AgentErrorCode::RATE_LIMIT_EN];
+        yield 'ungültige Eingabe' => [AgentErrorCode::InvalidInput, 'INVALID_INPUT', AgentErrorCode::INVALID_INPUT_DE_SIE, AgentErrorCode::INVALID_INPUT_EN];
     }
 
     #[DataProvider('routeErrorCodes')]
@@ -504,13 +535,14 @@ final class AgentLoopTest extends TestCase
         ToolExecutorInterface $executor,
         AgentLimits $limits = new AgentLimits(),
         CustomerLanguage $language = new CustomerLanguage('de-DE', 'Deutsch'),
+        AddressForm $addressForm = AddressForm::Sie,
     ): void {
         $tools = [
             new FakeTool('search_products', 'Search products.', ['type' => 'object', 'properties' => []]),
             new FakeTool('search_content', 'Search content.', ['type' => 'object', 'properties' => []]),
             new FakeTool('get_product', 'Get product.', ['type' => 'object', 'properties' => []]),
         ];
-        $request = new AgentRequest($language, [], self::SECRET_QUESTION, '', new LlmConfig('https://llm.example/v1', '', 'model'), $tools, $limits);
+        $request = new AgentRequest($language, [], self::SECRET_QUESTION, '', new LlmConfig('https://llm.example/v1', '', 'model'), $tools, $limits, $addressForm);
 
         (new AgentLoop($client, new PromptBuilder(), $this->logger, $this->clock))->run($request, $executor, $this->sink);
     }

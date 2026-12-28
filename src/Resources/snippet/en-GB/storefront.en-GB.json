@@ -9,19 +9,37 @@
         "open": "Chat",
         "title": "AI chat assistant",
         "close": "Close chat",
-        "intro": "Ask about products or information from our shop. The answers are created by an AI and may contain mistakes.",
-        "consentText": "To chat with the AI assistant we need your consent: your questions are sent to an AI service to be answered.",
+        "intro": {
+            "du": "Ask about products or information from our shop. The answers are created by an AI and may contain mistakes.",
+            "sie": "Ask about products or information from our shop. The answers are created by an AI and may contain mistakes."
+        },
+        "consentText": {
+            "du": "To chat with the AI assistant we need your consent: your questions are sent to an AI service to be answered.",
+            "sie": "To chat with the AI assistant we need your consent: your questions are sent to an AI service to be answered."
+        },
         "consentButton": "Allow cookies",
-        "inputLabel": "Your question",
-        "inputPlaceholder": "Your question …",
+        "inputLabel": {
+            "du": "Your question",
+            "sie": "Your question"
+        },
+        "inputPlaceholder": {
+            "du": "Your question …",
+            "sie": "Your question …"
+        },
         "inputHint": "Enter sends, Shift+Enter adds a line.",
         "send": "Send",
         "loading": "Writing the answer …",
-        "you": "You",
+        "you": {
+            "du": "You",
+            "sie": "You"
+        },
         "assistant": "Assistant",
         "products": "Matching products",
         "citations": "Sources",
-        "errorGeneric": "Sorry, that did not work. Please try again later.",
+        "errorGeneric": {
+            "du": "Sorry, that did not work. Please try again later.",
+            "sie": "Sorry, that did not work. Please try again later."
+        },
         "statusTimeLimit": "The answer was cut short because of the time limit.",
         "statusStepLimit": "The answer was cut short because the search needed too many steps.",
         "statusNoResults": "Sorry, I could not find anything matching."

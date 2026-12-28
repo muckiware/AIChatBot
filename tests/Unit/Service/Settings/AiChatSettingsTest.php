@@ -2,6 +2,7 @@
 
 namespace AiChat\Tests\Unit\Service\Settings;
 
+use AiChat\Service\Settings\AddressForm;
 use AiChat\Service\Settings\AiChatSettings;
 use AiChat\Service\Settings\AiChatSettingsProvider;
 use AiChat\Service\Settings\EndpointUrl;
@@ -9,6 +10,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(AddressForm::class)]
 #[CoversClass(AiChatSettings::class)]
 #[CoversClass(AiChatSettingsProvider::class)]
 #[CoversClass(EndpointUrl::class)]
@@ -45,6 +47,39 @@ final class AiChatSettingsTest extends TestCase
         self::assertSame('', $settings->systemPrompt, 'Ohne eigenen Prompt bleibt der Text leer (der eingebaute gilt).');
         self::assertFalse($settings->consentRequired);
         self::assertFalse($settings->dropDataOnUninstall);
+        self::assertSame(AddressForm::Sie, $settings->addressForm, 'Ohne Einstellung siezt der Bot.');
+    }
+
+    /** @return iterable<string, array{mixed, AddressForm}> */
+    public static function addressForms(): iterable
+    {
+        yield 'du' => ['du', AddressForm::Du];
+        yield 'sie' => ['sie', AddressForm::Sie];
+        yield 'du mit Leerraum und Großbuchstaben' => [' DU ', AddressForm::Du];
+        yield 'unbekannter Wert' => ['ihr', AddressForm::Sie];
+        yield 'leer' => ['', AddressForm::Sie];
+        yield 'null' => [null, AddressForm::Sie];
+        yield 'keine Zeichenkette' => [1, AddressForm::Sie];
+    }
+
+    #[DataProvider('addressForms')]
+    public function testAnredeWirdGelesenUnbekanntesErgibtSie(mixed $value, AddressForm $expected): void
+    {
+        $this->set('addressForm', $value, self::SHOP_A);
+
+        self::assertSame($expected, $this->settings(self::SHOP_A)->addressForm);
+        self::assertSame($expected, AddressForm::fromConfig($value), 'fromConfig() entscheidet gleich.');
+    }
+
+    public function testAnredeGiltJeSalesChannel(): void
+    {
+        $this->set('addressForm', 'du', self::SHOP_A);
+        $this->set('addressForm', 'sie', self::SHOP_B);
+
+        self::assertSame(AddressForm::Du, $this->settings(self::SHOP_A)->addressForm);
+        self::assertSame(AddressForm::Sie, $this->settings(self::SHOP_B)->addressForm, 'Die Anrede des einen Sales Channels gilt nicht für den anderen.');
+        self::assertSame('du', AddressForm::Du->value, 'Gespeichert wird die Zeichenkette du.');
+        self::assertSame('sie', AddressForm::Sie->value, 'Gespeichert wird die Zeichenkette sie.');
     }
 
     public function testWerteGeltenNurFuerDenEigenenSalesChannel(): void

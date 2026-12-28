@@ -2,6 +2,7 @@
 
 namespace AiChat\Tests\Unit\Storefront;
 
+use AiChat\Service\Settings\AddressForm;
 use AiChat\Service\Settings\AiChatSettingsProvider;
 use AiChat\Storefront\Widget\AiChatWidgetOptions;
 use AiChat\Storefront\Widget\AiChatWidgetOptionsProvider;
@@ -85,6 +86,23 @@ final class AiChatWidgetOptionsProviderTest extends TestCase
 
         self::assertStringNotContainsString(self::API_KEY, $json, 'Der API-Schlüssel des Modells erreicht den Browser nie.');
         self::assertStringNotContainsString('llm.example.com', $json, 'Der Endpunkt des Modells bleibt auf dem Server.');
+    }
+
+    public function testAnredeKommtAusDenEinstellungenDesSalesChannels(): void
+    {
+        self::assertSame(AddressForm::Sie, $this->provider()->addressForm(self::SHOP), 'Ohne Einstellung Sie.');
+
+        $this->set('addressForm', 'du');
+
+        self::assertSame(AddressForm::Du, $this->provider()->addressForm(self::SHOP));
+    }
+
+    public function testDieOptionenEnthaltenDieAnredeNicht(): void
+    {
+        $this->configure(enabled: true, baseUrl: 'https://llm.example.com/v1');
+        $this->set('addressForm', 'du');
+
+        self::assertArrayNotHasKey('addressForm', $this->provider()->forSalesChannel(self::SHOP, self::ACCESS_KEY)?->toArray() ?? [], 'Die Vorlage wählt die Texte; die Optionen bleiben gleich.');
     }
 
     private function provider(): AiChatWidgetOptionsProvider

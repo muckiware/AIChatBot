@@ -7,8 +7,10 @@ use AiChat\Storefront\Widget\AiChatTwigExtension;
 use AiChat\Storefront\Widget\AiChatWidgetOptionsProvider;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Defaults;
+use Shopware\Core\Framework\Adapter\Translation\Translator;
 use Shopware\Core\Framework\Adapter\Twig\TemplateFinder;
 use Shopware\Core\Framework\Api\Util\AccessKeyHelper;
 use Shopware\Core\Framework\Context;
@@ -58,7 +60,7 @@ final class AiChatWidgetTemplateTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (['enabled', 'llmBaseUrl', 'llmApiKey', 'consentRequired'] as $field) {
+        foreach (['enabled', 'llmBaseUrl', 'llmApiKey', 'consentRequired', 'addressForm'] as $field) {
             $this->systemConfig->set(AiChatSettingsProvider::PREFIX . $field, null, $this->salesChannelId);
         }
         $this->repository('sales_channel.repository')->delete([['id' => $this->salesChannelId]], Context::createDefaultContext());
@@ -84,6 +86,39 @@ final class AiChatWidgetTemplateTest extends TestCase
         }
         self::assertStringNotContainsString(self::API_KEY, $html, 'Der API-Schlüssel des Modells steht nie im Seitenquelltext.');
         self::assertStringNotContainsString('llm.example.com', $html, 'Der Endpunkt des Modells auch nicht.');
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function addressForms(): iterable
+    {
+        yield 'du' => ['du', 'Du', 'Deine Frage'];
+        yield 'sie' => ['sie', 'Sie', 'Ihre Frage'];
+        yield 'ohne Einstellung' => ['', 'Sie', 'Ihre Frage'];
+    }
+
+    #[DataProvider('addressForms')]
+    public function testDieTexteFolgenDerAnredeDesSalesChannels(string $addressForm, string $you, string $inputLabel): void
+    {
+        $this->configure(enabled: true, consentRequired: false);
+        if ($addressForm !== '') {
+            $this->systemConfig->set(AiChatSettingsProvider::PREFIX . 'addressForm', $addressForm, $this->salesChannelId);
+        }
+        $this->translator()->injectSettings($this->salesChannelId, $this->germanLanguageId(), 'de-DE', Context::createDefaultContext());
+
+        try {
+            $labels = $this->options($this->render())['labels'];
+        } finally {
+            $this->translator()->resetInjection();
+        }
+
+        self::assertIsArray($labels);
+        self::assertSame($you, $labels['you'] ?? null, 'Bezeichnung der eigenen Nachrichten.');
+        self::assertSame($inputLabel, $labels['inputLabel'] ?? null);
+        foreach (['intro', 'consentText', 'inputPlaceholder', 'errorGeneric'] as $label) {
+            self::assertIsString($labels[$label] ?? null);
+            self::assertStringNotContainsString('aichat.', $labels[$label], 'Der Text ' . $label . ' ist übersetzt, nicht der Schlüssel.');
+        }
+        self::assertArrayNotHasKey('addressForm', $this->options($this->render()), 'Die Optionen enthalten die Anrede nicht.');
     }
 
     public function testAusgeschalteterBotGibtNichtsAus(): void
@@ -115,6 +150,36 @@ final class AiChatWidgetTemplateTest extends TestCase
         $template = $this->twig()->load('@AiChatPlugin/storefront/layout/footer/footer.html.twig');
 
         self::assertSame('@AiChatPlugin/storefront/layout/footer/footer.html.twig', $template->getTemplateName());
+    }
+
+    /** @return array<string, mixed> data-aichat-options of the rendered container */
+    private function options(string $html): array
+    {
+        self::assertSame(1, preg_match('/data-aichat-options="([^"]*)"/', $html, $match), 'Die Optionen stehen als Attribut am Container.');
+        $options = json_decode(html_entity_decode($match[1], \ENT_QUOTES | \ENT_HTML5), true, 512, \JSON_THROW_ON_ERROR);
+        self::assertIsArray($options);
+
+        /** @var array<string, mixed> $options */
+        return $options;
+    }
+
+    private function translator(): Translator
+    {
+        $translator = self::getContainer()->get(Translator::class);
+        self::assertInstanceOf(Translator::class, $translator);
+
+        return $translator;
+    }
+
+    private function germanLanguageId(): string
+    {
+        $id = $this->connection->fetchOne(
+            'SELECT LOWER(HEX(language.id)) FROM language INNER JOIN locale ON locale.id = language.locale_id WHERE locale.code = ?',
+            ['de-DE']
+        );
+        self::assertIsString($id, 'Die Testinstallation braucht die Sprache de-DE.');
+
+        return $id;
     }
 
     private function render(): string

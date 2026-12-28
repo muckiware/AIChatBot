@@ -462,6 +462,23 @@ Die Felder stehen in `config.xml` (Karte „Index“); gelesen werden sie weiter
   Embedding-Fehler, falsche Vektorlänge) → `fromError('Content search failed')`, Log
   `AiChat search_content failed` mit nur der Exception-Klasse. Fragetexte werden nie geloggt.
 
+## Prompt
+
+`PromptBuilder::build()` setzt die Systemnachricht aus `src/Resources/prompts/system.de-DE.txt`
+(Locale `de*`) oder `system.en-GB.txt` (sonst) zusammen; danach folgen die Hinweise des Shops
+(`systemPrompt`), die letzten sechs Züge und die neue Frage. Platzhalter:
+
+- `{{answer_language}}`: Name und Locale der Kundensprache, z. B. `Deutsch (de-DE)`.
+- `{{address_form}}` (Regel 11, seit Task 5.5): Regel zur Anrede nach der Einstellung `addressForm`
+  (`PromptBuilder::ADDRESS_FORM_RULES`):
+
+| Vorlage | `sie` | `du` |
+|---|---|---|
+| Deutsch | Sprich den Kunden mit Sie an (Sie, Ihnen, Ihr), nie mit Du. | Sprich den Kunden mit Du an (du, dich, dir, dein), nie mit Sie. |
+| Englisch | Address the customer as you; in languages with a formal and an informal form use the formal form of address. | … use the informal form of address. |
+
+Die Systemnachricht ohne Hinweise des Shops bleibt unter 4.000 Zeichen (Test `PromptBuilderTest`).
+
 ## Wire-Contract der Route (Task 5.2)
 
 Die Werkzeuge erreicht der Browser nur über `POST /store-api/ai-chat` (Ablauf, Statuscodes und

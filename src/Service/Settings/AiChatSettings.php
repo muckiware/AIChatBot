@@ -43,6 +43,7 @@ final readonly class AiChatSettings
         public string $systemPrompt,
         public bool $consentRequired,
         public bool $dropDataOnUninstall,
+        public AddressForm $addressForm = AddressForm::Sie,
     ) {
     }
 

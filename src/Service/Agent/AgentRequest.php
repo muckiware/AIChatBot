@@ -3,6 +3,7 @@
 namespace AiChat\Service\Agent;
 
 use AiChat\Service\Llm\LlmConfig;
+use AiChat\Service\Settings\AddressForm;
 use AiChat\Service\Tools\ToolInterface;
 
 /** Everything one dialogue turn needs, as values. */
@@ -20,6 +21,7 @@ final readonly class AgentRequest
         public LlmConfig $llmConfig,
         public array $tools,
         public AgentLimits $limits = new AgentLimits(),
+        public AddressForm $addressForm = AddressForm::Sie,
     ) {
     }
 }

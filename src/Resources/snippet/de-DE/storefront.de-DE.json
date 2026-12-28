@@ -9,19 +9,37 @@
         "open": "Chat",
         "title": "KI-Chat-Assistent",
         "close": "Chat schließen",
-        "intro": "Fragen Sie nach Produkten oder nach Informationen aus unserem Shop. Die Antworten erstellt eine KI und können Fehler enthalten.",
-        "consentText": "Für den Chat mit dem KI-Assistenten benötigen wir Ihre Zustimmung: Ihre Fragen werden zur Beantwortung an einen KI-Dienst übermittelt.",
+        "intro": {
+            "du": "Frag nach Produkten oder nach Informationen aus unserem Shop. Die Antworten erstellt eine KI und können Fehler enthalten.",
+            "sie": "Fragen Sie nach Produkten oder nach Informationen aus unserem Shop. Die Antworten erstellt eine KI und können Fehler enthalten."
+        },
+        "consentText": {
+            "du": "Für den Chat mit dem KI-Assistenten benötigen wir deine Zustimmung: Deine Fragen werden zur Beantwortung an einen KI-Dienst übermittelt.",
+            "sie": "Für den Chat mit dem KI-Assistenten benötigen wir Ihre Zustimmung: Ihre Fragen werden zur Beantwortung an einen KI-Dienst übermittelt."
+        },
         "consentButton": "Cookies zulassen",
-        "inputLabel": "Ihre Frage",
-        "inputPlaceholder": "Ihre Frage …",
+        "inputLabel": {
+            "du": "Deine Frage",
+            "sie": "Ihre Frage"
+        },
+        "inputPlaceholder": {
+            "du": "Deine Frage …",
+            "sie": "Ihre Frage …"
+        },
         "inputHint": "Enter sendet, Umschalt+Enter fügt eine Zeile ein.",
         "send": "Senden",
         "loading": "Antwort wird geschrieben …",
-        "you": "Sie",
+        "you": {
+            "du": "Du",
+            "sie": "Sie"
+        },
         "assistant": "Assistent",
         "products": "Passende Produkte",
         "citations": "Quellen",
-        "errorGeneric": "Das hat leider nicht geklappt. Bitte versuchen Sie es später noch einmal.",
+        "errorGeneric": {
+            "du": "Das hat leider nicht geklappt. Bitte versuch es später noch einmal.",
+            "sie": "Das hat leider nicht geklappt. Bitte versuchen Sie es später noch einmal."
+        },
         "statusTimeLimit": "Die Antwort wurde wegen des Zeitlimits gekürzt.",
         "statusStepLimit": "Die Antwort wurde gekürzt, weil die Suche zu viele Schritte gebraucht hat.",
         "statusNoResults": "Dazu habe ich leider nichts Passendes gefunden."

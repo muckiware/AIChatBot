@@ -49,6 +49,7 @@ Aufruf in `sw-system-config/index.js` 6.7 `:477-478`, 6.6 `:255-256`). Ein Snipp
 | | `embeddingDimensions` | int | 1024 | `EmbeddingConfigProvider` |
 | | `embeddingBatchSize` | int | 16 | `EmbeddingConfigProvider` |
 | Verhalten | `systemPrompt` | textarea | – | `AiChatSettingsProvider` |
+| | `addressForm` | single-select (`sie` „Sie“, `du` „Du“) | `sie` | `AiChatSettingsProvider` (seit Task 5.5) |
 | | `temperature` | float | 0,2 | `AiChatSettingsProvider` |
 | | `maxSteps` | int | 6 | `AiChatSettingsProvider` |
 | | `timeBudgetSeconds` | int | 30 | `AiChatSettingsProvider` |
@@ -77,6 +78,20 @@ Liest jeden Wert mit `SystemConfigService::get(<Präfix><Feld>, $salesChannelId)
 | `maxSteps` | ganze Zahl 1–10 | 6 |
 | `timeBudgetSeconds` | ganze Zahl ≥ 1 | 30 |
 | `dailyTokenBudget` | ganze Zahl ≥ 0 (0 = kein Tagesbudget, wie `BudgetGuard`) | 200000 |
+| `addressForm` | `'sie'` oder `'du'` (getrimmt, Groß-/Kleinschreibung egal) → Enum `AddressForm` (`AddressForm::fromConfig()`) | `AddressForm::Sie` |
+
+**Anrede (`addressForm`, seit Task 5.5):** wirkt auf drei Stellen:
+
+- Prompt: Regel 11 der Vorlagen (Platzhalter `{{address_form}}`, siehe `docs/tools.md`, Abschnitt Prompt).
+- Meldungen der `error`-Ereignisse: `AgentErrorCode::message(language, addressForm)` liefert für `de*`
+  die Du- oder Sie-Fassung (`*_DE_DU`/`*_DE_SIE`; `DISABLED` hat keine Anrede, eine Fassung), Englisch
+  ist für beide gleich. Route (`reject`), `ChatTurnRunner` und `AgentLoop` (über `AgentRequest::$addressForm`)
+  geben die Anrede weiter.
+- Widget: Die Texte mit Anrede `intro`, `consentText`, `inputLabel`, `inputPlaceholder`, `you` und
+  `errorGeneric` stehen als `aichat.<text>.du` und `aichat.<text>.sie` in beiden Snippet-Dateien; die
+  Vorlage `aichat.html.twig` wählt mit der Twig-Funktion `aichat_address_form(context)`. Die Optionen
+  des Widgets (`data-aichat-options`) enthalten die Anrede nicht. Die Status-Texte (`statusTimeLimit`,
+  `statusStepLimit`, `statusNoResults`) und die übrigen Texte haben keine Anrede.
 
 API-Schlüssel: privat, nur über `llmApiKey()` lesbar; kein `__toString`, in `var_dump`/`print_r`
 maskiert (`__debugInfo`), nicht in `json_encode`, im Konstruktor `#[\SensitiveParameter]` (erscheint

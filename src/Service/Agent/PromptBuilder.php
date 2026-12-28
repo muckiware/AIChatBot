@@ -2,11 +2,13 @@
 
 namespace AiChat\Service\Agent;
 
+use AiChat\Service\Settings\AddressForm;
 use AiChat\Service\Tools\ToolInterface;
 
 /**
  * Builds the messages of one model call: system message (role and rules from a template in
- * Resources/prompts, German for locales starting with "de", English otherwise; optional shop notes),
+ * Resources/prompts, German for locales starting with "de", English otherwise, with the rule on the
+ * form of address of the sales channel; optional shop notes),
  * the last turns and the new customer question. Pure logic; nothing of the input is logged.
  */
 final class PromptBuilder
@@ -14,6 +16,20 @@ final class PromptBuilder
     public const MAX_TURNS = 6;
 
     public const ANSWER_LANGUAGE_PLACEHOLDER = '{{answer_language}}';
+
+    public const ADDRESS_FORM_PLACEHOLDER = '{{address_form}}';
+
+    /** @var array{de: array{sie: string, du: string}, en: array{sie: string, du: string}} rule on the form of address per template */
+    public const ADDRESS_FORM_RULES = [
+        'de' => [
+            'sie' => 'Sprich den Kunden mit Sie an (Sie, Ihnen, Ihr), nie mit Du.',
+            'du' => 'Sprich den Kunden mit Du an (du, dich, dir, dein), nie mit Sie.',
+        ],
+        'en' => [
+            'sie' => 'Address the customer as you; in languages with a formal and an informal form use the formal form of address.',
+            'du' => 'Address the customer as you; in languages with a formal and an informal form use the informal form of address.',
+        ],
+    ];
 
     /** @var array{de: string, en: string} heading of the shop notes section per template */
     public const SHOP_NOTES_HEADINGS = ['de' => '## Hinweise des Shops', 'en' => '## Notes from the shop'];
@@ -32,9 +48,15 @@ final class PromptBuilder
      * @param list<array{role: 'user'|'assistant', text: string}> $turns oldest first
      * @param list<ToolInterface>                                 $tools
      */
-    public function build(CustomerLanguage $language, array $turns, string $message, string $shopNotes, array $tools): Prompt
-    {
-        $messages = [['role' => 'system', 'content' => $this->systemMessage($language, $shopNotes)]];
+    public function build(
+        CustomerLanguage $language,
+        array $turns,
+        string $message,
+        string $shopNotes,
+        array $tools,
+        AddressForm $addressForm = AddressForm::Sie,
+    ): Prompt {
+        $messages = [['role' => 'system', 'content' => $this->systemMessage($language, $shopNotes, $addressForm)]];
         foreach ($this->lastTurns($turns) as $turn) {
             $messages[] = ['role' => $turn['role'], 'content' => $turn['text']];
         }
@@ -43,11 +65,13 @@ final class PromptBuilder
         return new Prompt($messages, $this->toolSchemas($tools));
     }
 
-    private function systemMessage(CustomerLanguage $language, string $shopNotes): string
+    private function systemMessage(CustomerLanguage $language, string $shopNotes, AddressForm $addressForm): string
     {
         $variant = self::variant($language->locale);
-        $answerLanguage = \sprintf('%s (%s)', $language->name, $language->locale);
-        $system = str_replace(self::ANSWER_LANGUAGE_PLACEHOLDER, $answerLanguage, $this->template($variant));
+        $system = strtr($this->template($variant), [
+            self::ANSWER_LANGUAGE_PLACEHOLDER => \sprintf('%s (%s)', $language->name, $language->locale),
+            self::ADDRESS_FORM_PLACEHOLDER => self::ADDRESS_FORM_RULES[$variant][$addressForm->value],
+        ]);
 
         $notes = trim($shopNotes);
         if ($notes === '') {

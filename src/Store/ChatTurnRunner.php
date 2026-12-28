@@ -72,7 +72,7 @@ final readonly class ChatTurnRunner
         );
         $limits = new AgentLimits($settings->maxSteps, $settings->timeBudgetSeconds, max(1, $turn->tokenBudget));
 
-        return new AgentRequest($turn->language, $earlierTurns, $input->message, $settings->systemPrompt, $llmConfig, $this->tools->all(), $limits);
+        return new AgentRequest($turn->language, $earlierTurns, $input->message, $settings->systemPrompt, $llmConfig, $this->tools->all(), $limits, $settings->addressForm);
     }
 
     /** Runs the loop; an unexpected failure still ends the stream with an error event. */
@@ -84,7 +84,7 @@ final readonly class ChatTurnRunner
             $this->logger->error('AiChat dialogue turn failed', ['exception' => $exception::class]);
             if (!$sink->isFinished()) {
                 $code = AgentErrorCode::ProviderUnavailable;
-                $sink->emit(new AgentEvent(AgentEvent::ERROR, ['code' => $code->value, 'message' => $code->message($request->language)]));
+                $sink->emit(new AgentEvent(AgentEvent::ERROR, ['code' => $code->value, 'message' => $code->message($request->language, $request->addressForm)]));
             }
         }
     }

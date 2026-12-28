@@ -24,9 +24,10 @@ HTTP 400 als JSON-Fehler der Store-API, kein SSE).
 
 ## Ablauf (`AiChat\Store\AiChatRoute::load`)
 
-1. Kundensprache über `CustomerLanguageResolver` (für die Meldungen der Fehler).
+1. Kundensprache über `CustomerLanguageResolver` und `AiChatSettings` des Sales Channels (Sprache und
+   Anrede `addressForm` bestimmen die Meldungen der Fehler, seit Task 5.5 auch die von `INVALID_INPUT`).
 2. Eingabe prüfen (`AiChatRequest::fromRequest`) → sonst `INVALID_INPUT`, 400.
-3. `AiChatSettings` des Sales Channels: `enabled` falsch oder kein gültiger Endpunkt → `DISABLED`.
+3. `enabled` falsch oder kein gültiger Endpunkt → `DISABLED`.
 4. `RateLimiter::isAllowed(sessionId, clientIp)` → sonst `RATE_LIMIT`.
 5. `BudgetGuard::isExceeded(salesChannelId, dailyTokenBudget)` → sonst `BUDGET_EXCEEDED`.
 6. `ChatTurnRunner::start()`: `ChatLogger::startSession()`, dann `recentTurns(…, 6)` (vor dem Loggen
@@ -90,7 +91,7 @@ Nach jedem Ereignis werden Ausgabepuffer und System-Puffer geleert (`ob_flush()`
 | `products` | `{items: [ProductCard…]}` | `search_products` mit Treffern |
 | `citations` | `{items: [{title, url}]}` | `search_content` mit Treffern |
 | `done` | `{status, text, toolCalls, usage: {promptTokens, completionTokens}, sessionId}` | Ende ohne Fehler; `status` `ok`, `step_limit`, `time_limit`, `no_results` |
-| `error` | `{code, message}`, aus der Agent-Schleife zusätzlich `usage: {promptTokens, completionTokens}` (bisheriger Verbrauch des Zugs, auch 0) | Ende mit Fehler; `message` kurz auf Deutsch (Locale `de*`) oder Englisch. Abweisungen der Route (Schritte 2–5) haben kein `usage` |
+| `error` | `{code, message}`, aus der Agent-Schleife zusätzlich `usage: {promptTokens, completionTokens}` (bisheriger Verbrauch des Zugs, auch 0) | Ende mit Fehler; `message` kurz auf Deutsch (Locale `de*`, mit Sie oder Du nach `addressForm`) oder Englisch. Abweisungen der Route (Schritte 2–5) haben kein `usage` |
 
 Jeder Strom endet mit genau einem `done` oder einem `error`.
 

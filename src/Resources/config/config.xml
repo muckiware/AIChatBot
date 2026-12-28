@@ -79,6 +79,27 @@
             <helpText lang="de-DE">Eigene Anweisungen an den Assistenten. Leer: Der eingebaute Prompt gilt.</helpText>
         </input-field>
 
+        <input-field type="single-select">
+            <name>addressForm</name>
+            <label>Form of address</label>
+            <label lang="de-DE">Anrede</label>
+            <defaultValue>sie</defaultValue>
+            <options>
+                <option>
+                    <id>sie</id>
+                    <name>Sie</name>
+                    <name lang="de-DE">Sie</name>
+                </option>
+                <option>
+                    <id>du</id>
+                    <name>Du</name>
+                    <name lang="de-DE">Du</name>
+                </option>
+            </options>
+            <helpText>Whether the assistant addresses customers formally (Sie) or informally (Du). Applies to the built-in prompt, the error messages and the texts of the chat widget; English texts are the same for both.</helpText>
+            <helpText lang="de-DE">Ob der Assistent Kunden siezt oder duzt. Gilt für den eingebauten Prompt, die Fehlermeldungen und die Texte des Chat-Fensters; englische Texte sind für beide gleich.</helpText>
+        </input-field>
+
         <input-field type="float">
             <name>temperature</name>
             <label>Temperature</label>

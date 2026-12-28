@@ -5,6 +5,7 @@ namespace AiChat\Tests\Unit\Service\Agent;
 use AiChat\Service\Agent\CustomerLanguage;
 use AiChat\Service\Agent\Prompt;
 use AiChat\Service\Agent\PromptBuilder;
+use AiChat\Service\Settings\AddressForm;
 use AiChat\Service\Tools\ToolInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -204,9 +205,54 @@ final class PromptBuilderTest extends TestCase
     #[DataProvider('sprachen')]
     public function testSystemnachrichtOhneShopHinweiseUnter4000Zeichen(CustomerLanguage $language): void
     {
-        $system = self::content($this->builder->build($language, [], 'Hallo', '', [])->messages[0]);
+        foreach (AddressForm::cases() as $addressForm) {
+            $system = self::content($this->builder->build($language, [], 'Hallo', '', [], $addressForm)->messages[0]);
 
-        self::assertLessThan(4000, mb_strlen($system));
+            self::assertLessThan(4000, mb_strlen($system), 'Auch mit der Anrede ' . $addressForm->value . '.');
+        }
+    }
+
+    public function testDeutscheVorlageDuztBeiDu(): void
+    {
+        $system = self::content($this->builder->build(self::german(), [], 'Hallo', '', [], AddressForm::Du)->messages[0]);
+
+        self::assertStringContainsString('Sprich den Kunden mit Du an (du, dich, dir, dein), nie mit Sie.', $system);
+        self::assertStringNotContainsString('mit Sie an', $system, 'Die Regel der anderen Anrede fehlt.');
+        self::assertStringNotContainsString('{{', $system, 'Kein Platzhalter bleibt stehen.');
+    }
+
+    public function testDeutscheVorlageSiezt(): void
+    {
+        $system = self::content($this->builder->build(self::german(), [], 'Hallo', '', [], AddressForm::Sie)->messages[0]);
+
+        self::assertStringContainsString('Sprich den Kunden mit Sie an (Sie, Ihnen, Ihr), nie mit Du.', $system);
+        self::assertStringNotContainsString('mit Du an', $system, 'Die Regel der anderen Anrede fehlt.');
+        self::assertSame(
+            $system,
+            self::content($this->builder->build(self::german(), [], 'Hallo', '', [])->messages[0]),
+            'Ohne Angabe gilt Sie.'
+        );
+    }
+
+    public function testEnglischeVorlageUnterscheidetDieAnrede(): void
+    {
+        $english = new CustomerLanguage('en-GB', 'English');
+        $formal = self::content($this->builder->build($english, [], 'Hello', '', [], AddressForm::Sie)->messages[0]);
+        $informal = self::content($this->builder->build($english, [], 'Hello', '', [], AddressForm::Du)->messages[0]);
+
+        self::assertStringContainsString('Address the customer as you; in languages with a formal and an informal form use the formal form of address.', $formal);
+        self::assertStringContainsString('Address the customer as you; in languages with a formal and an informal form use the informal form of address.', $informal);
+        self::assertStringNotContainsString('{{', $formal . $informal, 'Kein Platzhalter bleibt stehen.');
+    }
+
+    #[DataProvider('sprachen')]
+    public function testAnredeRegelStehtVorDenShopHinweisen(CustomerLanguage $language): void
+    {
+        $system = self::content($this->builder->build($language, [], 'Hallo', 'Hinweis des Shops', [], AddressForm::Du)->messages[0]);
+
+        $ruleAt = strpos($system, 'Du an') ?: strpos($system, 'informal form');
+        self::assertIsInt($ruleAt, 'Die Regel zur Anrede steht in der Systemnachricht.');
+        self::assertLessThan(strpos($system, 'Hinweis des Shops'), $ruleAt, 'Die Regel steht in der Vorlage, vor den Hinweisen des Shops.');
     }
 
     #[DataProvider('sprachen')]

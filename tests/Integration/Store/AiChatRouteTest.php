@@ -3,9 +3,12 @@
 namespace AiChat\Tests\Integration\Store;
 
 use AiChat\Migration\Migration1767225600AiChatTables;
+use AiChat\Service\Agent\AgentErrorCode;
+use AiChat\Service\Agent\CustomerLanguage;
 use AiChat\Service\Llm\LlmClientInterface;
 use AiChat\Service\Llm\LlmException;
 use AiChat\Service\Logging\UtcTime;
+use AiChat\Service\Settings\AddressForm;
 use AiChat\Store\AiChatRequest;
 use AiChat\Store\AiChatRoute;
 use AiChat\Store\SseWriter;
@@ -94,7 +97,7 @@ final class AiChatRouteTest extends TestCase
         if ($this->productIds !== []) {
             $this->repository('product.repository')->delete(array_map(static fn (string $id): array => ['id' => $id], $this->productIds), $context);
         }
-        foreach (['enabled', 'llmBaseUrl', 'llmApiKey', 'llmModel', 'dailyTokenBudget', 'logMessages', 'timeBudgetSeconds'] as $field) {
+        foreach (['enabled', 'llmBaseUrl', 'llmApiKey', 'llmModel', 'dailyTokenBudget', 'logMessages', 'timeBudgetSeconds', 'addressForm'] as $field) {
             $this->systemConfig->set(self::PREFIX . $field, null, $this->salesChannelId);
         }
         $this->repository('sales_channel.repository')->delete([['id' => $this->salesChannelId]], $context);
@@ -248,6 +251,56 @@ final class AiChatRouteTest extends TestCase
         self::assertSame(200, $response->getStatusCode());
         $this->assertSingleError($response, 'DISABLED');
         self::assertSame(0, self::$llm->callCount());
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function addressForms(): iterable
+    {
+        yield 'du' => ['du', AgentErrorCode::RATE_LIMIT_DE_DU];
+        yield 'sie' => ['sie', AgentErrorCode::RATE_LIMIT_DE_SIE];
+    }
+
+    #[DataProvider('addressForms')]
+    public function testDisabledUndRateLimitMeldenInDerEingestelltenAnrede(string $addressForm, string $rateLimitMessage): void
+    {
+        $this->enable(logMessages: false);
+        $this->systemConfig->set(self::PREFIX . 'addressForm', $addressForm, $this->salesChannelId);
+        $german = $this->germanLanguageId();
+        self::$llm->script(array_fill(0, 10, ScriptedStep::text('Antwort')));
+        $sessionId = Uuid::randomHex();
+
+        for ($i = 1; $i <= 10; ++$i) {
+            $this->post(['sessionId' => $sessionId, 'message' => 'Frage ' . $i], $german);
+        }
+        $rateLimit = $this->events($this->post(['sessionId' => $sessionId, 'message' => 'Frage 11'], $german));
+        self::assertSame('RATE_LIMIT', $rateLimit[0]['data']['code'] ?? null);
+        self::assertSame($rateLimitMessage, $rateLimit[0]['data']['message'] ?? null, 'RATE_LIMIT in der Anrede ' . $addressForm . '.');
+
+        $this->systemConfig->set(self::PREFIX . 'enabled', false, $this->salesChannelId);
+        $disabled = $this->events($this->post(['sessionId' => Uuid::randomHex(), 'message' => self::QUESTION], $german));
+        self::assertSame('DISABLED', $disabled[0]['data']['code'] ?? null);
+        self::assertSame(AgentErrorCode::Disabled->message(new CustomerLanguage('de-DE', 'Deutsch'), AddressForm::from($addressForm)), $disabled[0]['data']['message'] ?? null);
+    }
+
+    public function testUngueltigeEingabeMeldetInDerEingestelltenAnrede(): void
+    {
+        $this->enable(logMessages: false);
+        $this->systemConfig->set(self::PREFIX . 'addressForm', 'du', $this->salesChannelId);
+
+        $events = $this->events($this->post(['sessionId' => Uuid::randomHex(), 'message' => ''], $this->germanLanguageId()));
+
+        self::assertSame(AgentErrorCode::INVALID_INPUT_DE_DU, $events[0]['data']['message'] ?? null);
+    }
+
+    public function testFehlerDesAgentenMeldetInDerEingestelltenAnrede(): void
+    {
+        $this->enable(logMessages: false);
+        $this->systemConfig->set(self::PREFIX . 'addressForm', 'du', $this->salesChannelId);
+        self::$llm->script([new LlmException('LLM request failed with HTTP 503', 503)]);
+
+        $events = $this->events($this->post(['sessionId' => Uuid::randomHex(), 'message' => self::QUESTION], $this->germanLanguageId()));
+
+        self::assertSame(AgentErrorCode::PROVIDER_UNAVAILABLE_DE_DU, $events[0]['data']['message'] ?? null, 'Route und ChatTurnRunner geben die Anrede an die Schleife weiter.');
     }
 
     public function testElfteAnfrageDerselbenSitzungLiefertRateLimit(): void
@@ -451,19 +504,23 @@ final class AiChatRouteTest extends TestCase
     }
 
     /** @param array<string, mixed> $body */
-    private function post(array $body): Response
+    private function post(array $body, ?string $languageId = null): Response
     {
-        return $this->postRaw(json_encode($body, \JSON_THROW_ON_ERROR));
+        return $this->postRaw(json_encode($body, \JSON_THROW_ON_ERROR), $languageId);
     }
 
-    private function postRaw(?string $body): Response
+    private function postRaw(?string $body, ?string $languageId = null): Response
     {
-        $browser = $this->browser();
-        $browser->request('POST', self::PATH, [], [], [
+        $server = [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_ACCEPT' => 'text/event-stream',
             'HTTP_SW_ACCESS_KEY' => $this->accessKey,
-        ], $body);
+        ];
+        if ($languageId !== null) {
+            $server['HTTP_SW_LANGUAGE_ID'] = $languageId;
+        }
+        $browser = $this->browser();
+        $browser->request('POST', self::PATH, [], [], $server, $body);
 
         // The internal response holds the content the browser captured from the streamed response.
         return $browser->getInternalResponse();
@@ -556,7 +613,7 @@ final class AiChatRouteTest extends TestCase
             'countryId' => $this->firstId('country'),
             'customerGroupId' => $this->firstId('customer_group'),
             'navigationCategoryId' => (string) $this->connection->fetchOne('SELECT LOWER(HEX(id)) FROM category WHERE parent_id IS NULL LIMIT 1'),
-            'languages' => [['id' => Defaults::LANGUAGE_SYSTEM]],
+            'languages' => array_map(static fn (string $languageId): array => ['id' => $languageId], array_values(array_unique([Defaults::LANGUAGE_SYSTEM, $this->germanLanguageId()]))),
             'currencies' => [['id' => Defaults::CURRENCY]],
             'countries' => [['id' => $this->firstId('country')]],
             'paymentMethods' => [['id' => $this->firstId('payment_method')]],
@@ -568,6 +625,17 @@ final class AiChatRouteTest extends TestCase
                 'snippetSetId' => $this->firstId('snippet_set'),
             ]],
         ]], Context::createDefaultContext());
+
+        return $id;
+    }
+
+    private function germanLanguageId(): string
+    {
+        $id = $this->connection->fetchOne(
+            'SELECT LOWER(HEX(language.id)) FROM language INNER JOIN locale ON locale.id = language.locale_id WHERE locale.code = ?',
+            ['de-DE']
+        );
+        self::assertIsString($id, 'Die Testinstallation braucht die Sprache de-DE.');
 
         return $id;
     }

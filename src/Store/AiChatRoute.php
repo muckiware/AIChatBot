@@ -38,21 +38,21 @@ final readonly class AiChatRoute
     public function load(Request $request, SalesChannelContext $context): Response
     {
         $language = $this->languageResolver->resolve($context);
-        $input = AiChatRequest::fromRequest($request);
-        if ($input === null) {
-            return $this->reject(AgentErrorCode::InvalidInput, $language, Response::HTTP_BAD_REQUEST);
-        }
-
         $salesChannelId = $context->getSalesChannelId();
         $settings = $this->settingsProvider->forSalesChannel($salesChannelId);
+        $input = AiChatRequest::fromRequest($request);
+        if ($input === null) {
+            return $this->reject(AgentErrorCode::InvalidInput, $language, $settings, Response::HTTP_BAD_REQUEST);
+        }
+
         if (!$settings->enabled || !$settings->isConfigured()) {
-            return $this->reject(AgentErrorCode::Disabled, $language);
+            return $this->reject(AgentErrorCode::Disabled, $language, $settings);
         }
         if (!$this->rateLimiter->isAllowed($input->sessionId, (string) $request->getClientIp())) {
-            return $this->reject(AgentErrorCode::RateLimit, $language);
+            return $this->reject(AgentErrorCode::RateLimit, $language, $settings);
         }
         if ($this->budgetGuard->isExceeded($salesChannelId, $settings->dailyTokenBudget)) {
-            return $this->reject(AgentErrorCode::BudgetExceeded, $language);
+            return $this->reject(AgentErrorCode::BudgetExceeded, $language, $settings);
         }
 
         $producer = $this->turnRunner->start($input, $settings, $context, new ChatTurnContext($language, $this->tokenBudget($salesChannelId, $settings)));
@@ -74,10 +74,10 @@ final readonly class AiChatRoute
         return max(1, $settings->dailyTokenBudget - $this->budgetGuard->usedTokens($salesChannelId));
     }
 
-    private function reject(AgentErrorCode $code, CustomerLanguage $language, int $status = Response::HTTP_OK): StreamedResponse
+    private function reject(AgentErrorCode $code, CustomerLanguage $language, AiChatSettings $settings, int $status = Response::HTTP_OK): StreamedResponse
     {
         $this->logger->info('AiChat request rejected', ['code' => $code->value]);
-        $event = new AgentEvent(AgentEvent::ERROR, ['code' => $code->value, 'message' => $code->message($language)]);
+        $event = new AgentEvent(AgentEvent::ERROR, ['code' => $code->value, 'message' => $code->message($language, $settings->addressForm)]);
 
         return SseWriter::response(static function (SseWriter $writer) use ($event): void {
             $writer->write($event);

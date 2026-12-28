@@ -2,29 +2,32 @@
     Container of the AI chat widget (Task 5.3), included at the end of the footer
     (storefront/layout/footer/footer.html.twig of this plugin). Without an enabled and configured bot
     for the sales channel the function returns null and nothing is rendered.
+    Texts with a form of address exist as aichat.<text>.du and aichat.<text>.sie (Task 5.5); the
+    setting addressForm of the sales channel picks the variant.
 #}
 {% block layout_aichat %}
     {% set aichatOptions = aichat_widget_options(context ?? null) %}
 
     {% if aichatOptions %}
+        {% set aichatAddressForm = aichat_address_form(context ?? null) %}
         {% set aichatOptions = aichatOptions|merge({
             labels: {
                 open: 'aichat.open'|trans|striptags,
                 title: 'aichat.title'|trans|striptags,
                 close: 'aichat.close'|trans|striptags,
-                intro: 'aichat.intro'|trans|striptags,
-                consentText: 'aichat.consentText'|trans|striptags,
+                intro: ('aichat.intro.' ~ aichatAddressForm)|trans|striptags,
+                consentText: ('aichat.consentText.' ~ aichatAddressForm)|trans|striptags,
                 consentButton: 'aichat.consentButton'|trans|striptags,
-                inputLabel: 'aichat.inputLabel'|trans|striptags,
-                inputPlaceholder: 'aichat.inputPlaceholder'|trans|striptags,
+                inputLabel: ('aichat.inputLabel.' ~ aichatAddressForm)|trans|striptags,
+                inputPlaceholder: ('aichat.inputPlaceholder.' ~ aichatAddressForm)|trans|striptags,
                 inputHint: 'aichat.inputHint'|trans|striptags,
                 send: 'aichat.send'|trans|striptags,
                 loading: 'aichat.loading'|trans|striptags,
-                you: 'aichat.you'|trans|striptags,
+                you: ('aichat.you.' ~ aichatAddressForm)|trans|striptags,
                 assistant: 'aichat.assistant'|trans|striptags,
                 products: 'aichat.products'|trans|striptags,
                 citations: 'aichat.citations'|trans|striptags,
-                errorGeneric: 'aichat.errorGeneric'|trans|striptags,
+                errorGeneric: ('aichat.errorGeneric.' ~ aichatAddressForm)|trans|striptags,
                 statusTimeLimit: 'aichat.statusTimeLimit'|trans|striptags,
                 statusStepLimit: 'aichat.statusStepLimit'|trans|striptags,
                 statusNoResults: 'aichat.statusNoResults'|trans|striptags,

@@ -35,6 +35,7 @@ final class AiChatSettingsProvider
             self::text($value('systemPrompt')),
             self::flag($value('consentRequired')),
             self::flag($value('dropDataOnUninstall')),
+            AddressForm::fromConfig($value('addressForm')),
         );
     }
 

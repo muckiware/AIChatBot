@@ -2,6 +2,7 @@
 
 namespace AiChat\Storefront\Widget;
 
+use AiChat\Service\Settings\AddressForm;
 use AiChat\Service\Settings\AiChatSettingsProvider;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
@@ -36,5 +37,11 @@ final readonly class AiChatWidgetOptionsProvider
             $accessKey,
             $settings->consentRequired,
         );
+    }
+
+    /** Form of address of the sales channel; the template picks the widget texts with it. */
+    public function addressForm(string $salesChannelId): AddressForm
+    {
+        return $this->settingsProvider->forSalesChannel($salesChannelId)->addressForm;
     }
 }

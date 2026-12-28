@@ -31,7 +31,7 @@ final readonly class AgentLoop
 
     public function run(AgentRequest $request, ToolExecutorInterface $executor, AgentEventSink $sink): void
     {
-        $prompt = $this->promptBuilder->build($request->language, $request->turns, $request->message, $request->shopNotes, $request->tools);
+        $prompt = $this->promptBuilder->build($request->language, $request->turns, $request->message, $request->shopNotes, $request->tools, $request->addressForm);
         $run = new AgentRun($request, $prompt, $executor, $sink);
         $run->deadline = $this->clock->now() + $request->limits->timeBudgetSec;
 
@@ -125,7 +125,7 @@ final readonly class AgentLoop
         $this->logger->warning('AiChat agent turn failed', ['code' => $code->value] + $this->summary($run));
         $run->sink->emit(new AgentEvent(AgentEvent::ERROR, [
             'code' => $code->value,
-            'message' => $code->message($run->request->language),
+            'message' => $code->message($run->request->language, $run->request->addressForm),
             // Tokens of the model calls so far: the route books them in the daily budget.
             'usage' => $run->usage(),
         ]));
