@@ -19,12 +19,14 @@ use Shopware\Core\System\SalesChannel\SalesChannelContext;
 
 /**
  * Criteria for search_products on sales_channel.product.repository (same effect in 6.6 and 6.7):
- * search visibility, one hit per product family (displayGroup), and only the filters the model passed.
+ * search visibility, one hit per product family (displayGroup), all words of a multi-word term (at most
+ * four), and only the filters the model passed.
  */
 final class ProductSearchCriteriaBuilder
 {
     public function __construct(
         private readonly Connection $connection,
+        private readonly ProductTermWordsFilter $termWordsFilter,
     ) {
     }
 
@@ -56,7 +58,12 @@ final class ProductSearchCriteriaBuilder
 
         $term = \is_string($arguments['term'] ?? null) ? trim($arguments['term']) : '';
         if ($term !== '') {
+            // setTerm() ranks and OR-combines the words; the words filter requires all of them (2-4 words).
             $criteria->setTerm($term);
+            $wordsFilter = $this->termWordsFilter->build($term, $context->getContext());
+            if ($wordsFilter !== null) {
+                $criteria->addFilter($wordsFilter);
+            }
         }
         $this->addArgumentFilters($criteria, $arguments);
 

@@ -91,12 +91,48 @@ was das Modell übergeben hat; dazu kommen immer zwei Shop-Regeln:
 |---|---|
 | Sichtbarkeit (immer) | `ProductAvailableFilter($salesChannelId, VISIBILITY_SEARCH)` – wie die Store-API-Suche; ohne ihn setzt die Definition nur `VISIBILITY_LINK` |
 | Eine Zeile je Produktfamilie (immer) | `addGroupField(new FieldGrouping('displayGroup'))` + `NotFilter(AND, [EqualsFilter('displayGroup', null)])` – wie `ProductListingLoader`. `NotEqualsFilter` gibt es erst ab 6.7. |
-| `term` | `setTerm()` nur, wenn nach `trim` nicht leer. DAL-Termsuche über die `SearchRanking`-Felder (Name, Nummer, Keywords …); mehrere Wörter sind **ODER**-verknüpft und nach Score sortiert |
+| `term` | `setTerm()` nur, wenn nach `trim` nicht leer. DAL-Termsuche über die `SearchRanking`-Felder (Name, Nummer, Keywords …), nach Score sortiert. Bei 2–4 Wörtern müssen **alle** zutreffen (UND, seit Task 5.6a, `ProductTermWordsFilter`, siehe unten) |
 | `limit` | `setLimit()`, `TOTAL_COUNT_MODE_EXACT` |
 | `category_ids` | `EqualsAnyFilter('categoriesRo.id', $ids)` – wie das Listing; `categoriesRo` enthält auch die Elternkategorien der Zuordnung |
 | `properties` | Wie `PropertyListingFilterHandler`: Optionen per SQL nach `property_group_id` gruppiert; je Gruppe `OrFilter([EqualsAnyFilter('optionIds'), EqualsAnyFilter('propertyIds')])`, Gruppen per `AndFilter`. Unbekannte IDs bilden eine eigene Gruppe und führen damit zu keinem Treffer (sie heben den Filter nicht auf). |
 | `manufacturer_ids` | `EqualsAnyFilter('manufacturerId', $ids)` – wie `ManufacturerListingFilterHandler`; `manufacturerId` ist in 6.6 und 6.7 ein vererbtes `FkField`, Varianten erben den Hersteller des Elternteils |
 | `price_min`/`price_max` | `RangeFilter('cheapestPrice', ['gte' => …, 'lte' => …])` – wie der Storefront-Preisfilter, berücksichtigt Regelpreise und Varianten |
+
+### Mehrwortsuche: alle Wörter müssen zutreffen (seit Task 5.6a)
+
+Befund der End-to-End-Prüfung (`docs/e2e-checklist.md`, Prüfung 3 und offener Punkt 3): Die DAL-Termsuche
+verknüpft die Wörter mit ODER. „Apple iPhone 17 Pro mit 1 TB“ lieferte darum Demoprodukte, die nur eines der
+Wörter enthielten, und das Widget zeigte sie als „Passende Produkte“.
+
+Wie der Kern den Begriff auswertet (6.6 und 6.7 gleich):
+
+- `Criteria::setTerm()` → `CriteriaQueryBuilder::build()` (6.7 `Dbal/CriteriaQueryBuilder.php:52-56`) →
+  `SearchTermInterpreter::interpret()` zerlegt den Begriff mit dem `Tokenizer` (klein, Sonderzeichen außer
+  `- _ + . @` als Trenner, Mindestlänge `shopware.dbal.token_minimum_length`) → `EntityScoreQueryBuilder`
+  baut je `SearchRanking`-Feld `ScoreQuery`s mit `EqualsFilter`/`ContainsFilter` für den ganzen Begriff und
+  jedes Wort. Ein Treffer braucht nur `_score >= min(score)`, also **ein** zutreffendes Teil (ODER).
+  Bei `product` sind das `name` (tokenisiert), `productNumber`, `ean`, `manufacturerNumber` (nur ganzer
+  Begriff); `customSearchKeywords` hat kein `ApiAware` und entfällt im Sales-Channel-Kontext.
+- Eine UND-Logik gibt es nur in `ProductSearchBuilder` (Storefront-Suche über `product_search_keyword`):
+  Sie hängt an der **globalen** Suchkonfiguration (`product_search_config.and_logic` je Sprache) und dem
+  Keyword-Index. Diese Konfiguration soll das Plugin nicht ändern; `setTerm()` kennt keinen UND-Schalter.
+
+Umsetzung in einer Abfrage, ohne die Suchkonfiguration anzufassen: `ProductSearchCriteriaBuilder` setzt
+`setTerm()` wie bisher (Rangfolge unverändert) und fügt `ProductTermWordsFilter::build()` als Filter hinzu:
+
+- Wörter = Tokens des Kern-`SearchTermInterpreter` (ohne Dubletten). Ein Wort (oder kein Token): kein
+  Zusatzfilter, die Suche bleibt wie bisher. Mehr als vier: die ersten vier (`MAX_WORDS`); die übrigen
+  wirken nur noch auf die Rangfolge.
+- Je Wort ein `OrFilter` aus den `ContainsFilter`n, die der Kern-`EntityScoreQueryBuilder` für dieses Wort
+  allein auf `product` baut (alle `SearchRanking`-Felder, inklusive Produktnummer und EAN). Ein Wort trifft
+  also genau dann zu, wenn die Shop-Suche das Produkt mit diesem Wort allein fände.
+- Die Wort-Filter stehen in einem `AndFilter`. Alle Felder liegen auf `product` selbst (keine To-many-Joins),
+  das UND wirkt darum je Produktzeile; vererbte Felder (Name der Variante) löst der DAL wie bei der Suche auf.
+- Weil der Filter in `buildWithoutLimit()` sitzt, gilt die Regel gleich für `search_products` und
+  `get_facets` (Zählung, Aggregationen).
+
+Beispiel (Test `SearchProductsToolTest`): „Kaffee Crema“ fand mit ODER alle drei Kaffee-Familien, jetzt nur
+„Kaffee Crema“; „Crema Espresso“ fand zwei Familien, jetzt keine (`isEmpty`).
 
 ### Ergebnis
 
@@ -153,7 +189,8 @@ Andere Argumente (z. B. `properties`) werden nicht an die Criteria weitergegeben
 ### Umsetzung (gleich in 6.6 und 6.7)
 
 - Criteria aus `ProductSearchCriteriaBuilder::buildWithoutLimit()` – dieselben Basisregeln und Filter
-  wie `search_products` (Sichtbarkeit Suche, `displayGroup`-Gruppierung, Begriff, Kategorien, Preis),
+  wie `search_products` (Sichtbarkeit Suche, `displayGroup`-Gruppierung, Begriff mit UND bei 2–4 Wörtern,
+  Kategorien, Preis),
   eine Stelle für beide Werkzeuge.
 - `total`: `searchIds()` mit `limit 1` und `TOTAL_COUNT_MODE_EXACT` (zählt Familien, lädt keine
   Entities). Bei `total = 0` endet das Werkzeug ohne Aggregation.

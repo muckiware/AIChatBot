@@ -5,6 +5,7 @@ namespace AiChat\Tests\Integration\Tools;
 use AiChat\Service\Tools\ProductCard;
 use AiChat\Service\Tools\ProductLinkBuilder;
 use AiChat\Service\Tools\ProductSearchCriteriaBuilder;
+use AiChat\Service\Tools\ProductTermWordsFilter;
 use AiChat\Service\Tools\SearchProductsTool;
 use AiChat\Service\Tools\ToolResult;
 use Doctrine\DBAL\Connection;
@@ -32,6 +33,7 @@ use Shopware\Core\System\SalesChannel\SalesChannelContext;
  */
 #[CoversClass(SearchProductsTool::class)]
 #[CoversClass(ProductSearchCriteriaBuilder::class)]
+#[CoversClass(ProductTermWordsFilter::class)]
 #[CoversClass(ProductLinkBuilder::class)]
 #[CoversClass(ProductCard::class)]
 final class SearchProductsToolTest extends TestCase
@@ -167,6 +169,39 @@ final class SearchProductsToolTest extends TestCase
         self::assertCount(1, $data['items'], 'Elternteil und Variante erscheinen nicht beide.');
         // Which row represents the family is Shopware's choice (6.7: variant, 6.6 with a later added variant: parent).
         self::assertContains($data['items'][0]['productId'], [$this->products['coffee1'], $this->products['variant']]);
+    }
+
+    public function testMehrwortbegriffVerlangtAlleWoerter(): void
+    {
+        // With OR, "Kaffee Crema" matched all three coffee families (every name contains "Kaffee").
+        $data = $this->search(['term' => 'Kaffee Crema']);
+
+        self::assertSame(1, $data['total'], 'Nur die Familie, deren Name beide Wörter enthält, trifft zu.');
+        self::assertSame(['AICHAT-1'], array_keys($this->itemsByFamily($data)));
+    }
+
+    public function testMehrwortbegriffOhneGemeinsamenTrefferIstLeer(): void
+    {
+        // With OR, "Crema Espresso" matched two families, each containing one of the words.
+        $data = $this->search(['term' => 'Crema Espresso']);
+
+        self::assertSame(0, $data['total'], 'Kein Produkt enthält beide Wörter.');
+        self::assertTrue($data['isEmpty']);
+    }
+
+    public function testWortTrifftAuchUeberDieProduktnummerZu(): void
+    {
+        $data = $this->search(['term' => 'Espresso AICHAT-2']);
+
+        self::assertSame(['AICHAT-2'], array_keys($this->itemsByFamily($data)), 'Ein Wort trifft wie die Shop-Suche auch über die Produktnummer zu.');
+    }
+
+    public function testVonMehrAlsVierWoerternZaehlenDieErstenVier(): void
+    {
+        // Fifth word "Zzz" matches nothing; it is ignored, the first four all match family AICHAT-1.
+        $data = $this->search(['term' => 'Kaffee Crema AICHAT-1 AICHAT Zzz']);
+
+        self::assertSame(['AICHAT-1'], array_keys($this->itemsByFamily($data)), 'Nur die ersten vier Wörter müssen zutreffen.');
     }
 
     public function testUngueltigeArgumenteRufenDasRepositoryNichtAuf(): void
@@ -331,10 +366,18 @@ final class SearchProductsToolTest extends TestCase
 
         return new SearchProductsTool(
             $repository,
-            new ProductSearchCriteriaBuilder($this->connection),
+            new ProductSearchCriteriaBuilder($this->connection, $this->termWordsFilter()),
             new ProductLinkBuilder($handler),
             new NullLogger(),
         );
+    }
+
+    private function termWordsFilter(): ProductTermWordsFilter
+    {
+        $filter = self::getContainer()->get(ProductTermWordsFilter::class);
+        self::assertInstanceOf(ProductTermWordsFilter::class, $filter);
+
+        return $filter;
     }
 
     private function productRepository(): SalesChannelRepository

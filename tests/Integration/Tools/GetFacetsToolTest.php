@@ -9,6 +9,7 @@ use AiChat\Service\Tools\FacetOption;
 use AiChat\Service\Tools\GetFacetsTool;
 use AiChat\Service\Tools\IdListArgumentValidator;
 use AiChat\Service\Tools\ProductSearchCriteriaBuilder;
+use AiChat\Service\Tools\ProductTermWordsFilter;
 use AiChat\Service\Tools\ToolResult;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -37,6 +38,7 @@ use Shopware\Core\System\SalesChannel\SalesChannelContext;
 #[CoversClass(FacetOption::class)]
 #[CoversClass(IdListArgumentValidator::class)]
 #[CoversClass(ProductSearchCriteriaBuilder::class)]
+#[CoversClass(ProductTermWordsFilter::class)]
 final class GetFacetsToolTest extends TestCase
 {
     use KernelTestBehaviour;
@@ -139,6 +141,24 @@ final class GetFacetsToolTest extends TestCase
         self::assertSame(0, $data['total'], 'Eine Kategorie ohne Produkte liefert keine Treffer.');
     }
 
+    public function testMehrwortbegriffZaehltNurProdukteMitAllenWoertern(): void
+    {
+        // With OR, "Kaffee Espresso" counted all three coffee families.
+        $data = $this->facets(['term' => 'Kaffee Espresso']);
+
+        self::assertSame(1, $data['total'], 'Nur die Familie mit beiden Wörtern im Namen zählt.');
+        self::assertSame([['id' => $this->ids['roastery'], 'name' => 'AiChat Rösterei', 'count' => 1]], $this->facet($data, 'manufacturer'));
+        self::assertSame(['min' => 45.0, 'max' => 45.0, 'currency' => 'EUR'], $data['price']);
+    }
+
+    public function testMehrwortbegriffOhneGemeinsamenTrefferIstLeer(): void
+    {
+        $result = $this->tool->execute(['term' => 'Crema Espresso'], $this->salesChannelContext);
+
+        self::assertNull($result->error);
+        self::assertTrue($result->isEmpty, 'Kein Produkt enthält beide Wörter.');
+    }
+
     public function testKeinTrefferIstLeer(): void
     {
         $result = $this->tool->execute(['term' => 'Zzz'], $this->salesChannelContext);
@@ -228,10 +248,18 @@ final class GetFacetsToolTest extends TestCase
     {
         return new GetFacetsTool(
             $repository,
-            new ProductSearchCriteriaBuilder($this->connection),
+            new ProductSearchCriteriaBuilder($this->connection, $this->termWordsFilter()),
             new FacetLoader($this->repository('product_manufacturer.repository'), $this->repository('property_group_option.repository')),
             new NullLogger(),
         );
+    }
+
+    private function termWordsFilter(): ProductTermWordsFilter
+    {
+        $filter = self::getContainer()->get(ProductTermWordsFilter::class);
+        self::assertInstanceOf(ProductTermWordsFilter::class, $filter);
+
+        return $filter;
     }
 
     private function productRepository(): SalesChannelRepository
