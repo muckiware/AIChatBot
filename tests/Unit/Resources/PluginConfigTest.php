@@ -58,7 +58,7 @@ final class PluginConfigTest extends TestCase
 
         self::assertSame('int', (string) $field['type'], 'Das Feld ist eine ganze Zahl.');
         self::assertSame('Operation', $this->text($field, 'parent::card/title[not(@lang)]'), 'Das Feld steht in der Karte Betrieb.');
-        self::assertSame('25', $this->text($field, 'defaultValue'), 'Standard 25.');
+        self::assertSame('10', $this->text($field, 'defaultValue'), 'Standard 10.');
         self::assertSame('0', $this->text($field, 'min'), '0 ist zulässig (aus).');
         self::assertStringContainsString('0', $this->text($field, "helpText[@lang='de-DE']"), 'Der Hilfetext nennt 0 = aus.');
         self::assertNotSame('', $this->text($field, 'helpText[not(@lang)]'));

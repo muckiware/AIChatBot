@@ -25,7 +25,7 @@ final readonly class AiChatSettings
 
     public const DEFAULT_DAILY_TOKEN_BUDGET = 200000;
 
-    public const DEFAULT_RATE_LIMIT_PER_MINUTE = 25;
+    public const DEFAULT_RATE_LIMIT_PER_MINUTE = 10;
 
     /**
      * @param string $llmBaseUrl       URL accepted by EndpointUrl, without trailing slash, or '' (not configured)

@@ -106,13 +106,15 @@ Das bisherige Limit galt nur je Sitzung. Beide Limits nutzen dasselbe feste Fens
 
 | Limit | Schlüssel (`bucket_key`) | Grenze | Logzeile bei Ablehnung |
 |---|---|---|---|
-| je Sales Channel, zuerst | SHA-256 von `sales-channel\|<Sales-Channel-ID>` (keine IP) | `rateLimitPerMinute`, Standard 25; 0 = aus (es wird nichts gezählt) | `AiChat sales channel rate limit reached` |
+| je Sales Channel, zuerst | SHA-256 von `sales-channel\|<Sales-Channel-ID>` (keine IP) | `rateLimitPerMinute`, Standard 10; 0 = aus (es wird nichts gezählt) | `AiChat sales channel rate limit reached` |
 | je Sitzung und IP | SHA-256 von `<Sitzungs-ID>\|<IP>` | 10 | `AiChat rate limit reached` |
 
 Jede Anfrage zählt im Sales Channel, auch wenn sie danach am Sitzungslimit scheitert; eine am
 Sales-Channel-Limit abgelehnte Anfrage zählt in der Sitzung nicht. Ein Zug braucht ein bis vier
-Modellaufrufe plus je `search_content` ein Embedding; 25 Fragen je Minute können darum über 30 Aufrufe
-liegen. Der Standard begrenzt die Last, garantiert aber nicht, dass das Endpunkt-Limit nie greift.
+Modellaufrufe plus je `search_content` ein Embedding; 25 Fragen je Minute (Standard bis Task 5.6b)
+konnten darum über 30 Aufrufe liegen. Seit Task 5.6b ist der Standard 10 (10 bis 40 Modellaufrufe je
+Minute). Er begrenzt die Last, garantiert aber nicht, dass das Endpunkt-Limit nie greift. Bei Standard 10
+fallen beide Grenzen zusammen: Fragt nur eine Sitzung, greift das Limit des Sales Channels zuerst.
 
 ### Fehlercodes und Statuscodes
 
@@ -120,7 +122,7 @@ liegen. Der Standard begrenzt die Last, garantiert aber nicht, dass das Endpunkt
 |---|---|---|
 | `INVALID_INPUT` | 400 | Route, vor allem anderen |
 | `DISABLED` | 200 | Route: `enabled` aus oder kein gültiger Endpunkt (`EndpointUrl`) |
-| `RATE_LIMIT` | 200 | Route: mehr als `rateLimitPerMinute` (Standard 25) Anfragen im Sales Channel oder mehr als 10 je Sitzung und IP in 60 s |
+| `RATE_LIMIT` | 200 | Route: mehr als `rateLimitPerMinute` (Standard 10) Anfragen im Sales Channel oder mehr als 10 je Sitzung und IP in 60 s |
 | `BUDGET_EXCEEDED` | 200 | Route (Tagesbudget erreicht) oder Agent (Tokenbudget des Zugs verbraucht) |
 
 **Zwei Texte für `BUDGET_EXCEEDED` (seit Task 5.6a):** Befund der End-to-End-Prüfung (`docs/e2e-checklist.md`,

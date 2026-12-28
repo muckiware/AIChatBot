@@ -220,10 +220,10 @@
             <name>rateLimitPerMinute</name>
             <label>Requests per minute of the sales channel</label>
             <label lang="de-DE">Anfragen je Minute im Sales Channel</label>
-            <defaultValue>25</defaultValue>
+            <defaultValue>10</defaultValue>
             <min>0</min>
-            <helpText>Limit for all chat requests of the sales channel together, checked before the limit of 10 requests per session. Keep it below the limit of the endpoint (e.g. 30 calls per minute and key). 0 switches it off; negative values fall back to 25.</helpText>
-            <helpText lang="de-DE">Grenze für alle Chat-Anfragen des Sales Channels zusammen, geprüft vor der Grenze von 10 Anfragen je Sitzung. Unter dem Limit des Endpunkts halten (z. B. 30 Aufrufe je Minute und Schlüssel). 0 schaltet sie ab; negative Werte gelten als 25.</helpText>
+            <helpText>Limit for all chat requests of the sales channel together, checked before the limit of 10 requests per session. One request needs one to four model calls, so keep it well below the limit of the endpoint (e.g. 30 calls per minute and key). 0 switches it off; negative values fall back to 10.</helpText>
+            <helpText lang="de-DE">Grenze für alle Chat-Anfragen des Sales Channels zusammen, geprüft vor der Grenze von 10 Anfragen je Sitzung. Eine Anfrage braucht ein bis vier Modellaufrufe; deutlich unter dem Limit des Endpunkts halten (z. B. 30 Aufrufe je Minute und Schlüssel). 0 schaltet sie ab; negative Werte gelten als 10.</helpText>
         </input-field>
 
         <input-field type="bool">

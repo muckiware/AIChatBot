@@ -306,6 +306,8 @@ final class AiChatRouteTest extends TestCase
     public function testElfteAnfrageDerselbenSitzungLiefertRateLimit(): void
     {
         $this->enable(logMessages: false);
+        // Das Limit je Sales Channel (Standard 10) würde sonst zuerst greifen.
+        $this->systemConfig->set(self::PREFIX . 'rateLimitPerMinute', 0, $this->salesChannelId);
         self::$llm->script(array_fill(0, 10, ScriptedStep::text('Antwort')));
         $sessionId = Uuid::randomHex();
 
@@ -320,19 +322,19 @@ final class AiChatRouteTest extends TestCase
         self::assertSame(10, self::$llm->callCount(), 'Die elfte Anfrage erreicht das Modell nicht.');
     }
 
-    public function testSechsundzwanzigsteAnfrageVerschiedenerSitzungenImSalesChannelLiefertRateLimit(): void
+    public function testElfteAnfrageVerschiedenerSitzungenImSalesChannelLiefertRateLimit(): void
     {
         $this->enable(logMessages: false);
-        self::$llm->script(array_fill(0, 25, ScriptedStep::text('Antwort')));
+        self::$llm->script(array_fill(0, 10, ScriptedStep::text('Antwort')));
 
-        for ($i = 1; $i <= 25; ++$i) {
+        for ($i = 1; $i <= 10; ++$i) {
             $events = $this->events($this->post(['sessionId' => Uuid::randomHex(), 'message' => 'Frage ' . $i]));
             self::assertSame('done', end($events)['event'] ?? null, 'Anfrage ' . $i . ' (eigene Sitzung) ist erlaubt.');
         }
-        $response = $this->post(['sessionId' => Uuid::randomHex(), 'message' => 'Frage 26']);
+        $response = $this->post(['sessionId' => Uuid::randomHex(), 'message' => 'Frage 11']);
 
         $this->assertSingleError($response, 'RATE_LIMIT');
-        self::assertSame(25, self::$llm->callCount(), 'Die 26. Anfrage erreicht das Modell nicht.');
+        self::assertSame(10, self::$llm->callCount(), 'Die elfte Anfrage erreicht das Modell nicht (Standard 10 je Sales Channel).');
     }
 
     public function testRateLimitNullSchaltetDasLimitJeSalesChannelAb(): void
